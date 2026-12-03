@@ -327,40 +327,42 @@
       // Second half: from half height to the top.
       boxes: () => [cut(FULL, [[0, 1, -0.5], 0.5])],
     },
-    // Rampa más suave y natural (pendiente menos agresiva, útil para laderas).
+    // Rampa más suave (pendiente menos agresiva). Un solo plano inclinado.
     rampGentle: {
       label: "Rampa suave", states: ["default", "inverted"],
-      params: [["shapeHeight", "Altura final", 4, 16, "Altura que alcanza la rampa en dieciseisavos"]],
+      params: [["shapeHeight", "Altura final", 4, 16, "Altura que alcanza la rampa"]],
       boxes: (p) => {
-        const h = (p.shapeHeight ?? 12) / 16;
-        // Pendiente más tendida: sube solo hasta h en el fondo.
-        return [cut(box(0, 0, 0, 16, p.shapeHeight ?? 12, 16), [[0, 1, -h], 0])];
+        const h = p.shapeHeight ?? 12;
+        const k = h / 16;
+        return [cut(box(0, 0, 0, 16, h, 16), [[0, 1, -k], 0])];
       },
     },
-    // Rampa curva aproximada con varios planos (aspecto más orgánico que una rampa recta).
+    // Rampa curva: varios planos de distinta inclinación que se solapan → silueta curva continua.
+    // Usa cuts para que el motor trate la superficie como pendiente (bordes y pelos se aplican bien).
     rampCurve: {
       label: "Rampa curva", states: ["default", "inverted"],
       params: [["shapeHeight", "Altura", 6, 16, "Altura total de la curva"]],
       boxes: (p) => {
         const h = p.shapeHeight ?? 14;
-        // Tres tramos de distinta pendiente para simular una curva suave (cóncava).
+        const k = h / 16;
+        // Tres tramos con pendientes crecientes (más tendido abajo, más empinado arriba) → curva cóncava.
         return [
-          box(0, 0, 0, 16, Math.max(1, h * 0.25), 5.5),
-          box(0, 0, 5, 16, Math.max(2, h * 0.55), 11),
-          box(0, 0, 10.5, 16, h, 16),
+          cut(box(0, 0, 0, 16, h, 7), [[0, 1, -(k * 0.55)], 0]),
+          cut(box(0, 0, 5, 16, h, 12), [[0, 1, -(k * 0.95)], k * 0.18]),
+          cut(box(0, 0, 10, 16, h, 16), [[0, 1, -(k * 1.45)], k * 0.42]),
         ];
       },
     },
-    // Versión con cortes reales (pendiente continua por tramos).
+    // Rampa curva más suave (menos tramos, transición más limpia).
     rampCurveSmooth: {
       label: "Rampa curva (suave)", states: ["default", "inverted"],
       params: [["shapeHeight", "Altura", 6, 16, "Altura total"]],
       boxes: (p) => {
-        const hgt = (p.shapeHeight ?? 14) / 16;
-        // Dos planos que cambian de inclinación a mitad de camino → aspecto curvado.
+        const h = p.shapeHeight ?? 14;
+        const k = h / 16;
         return [
-          cut(box(0, 0, 0, 16, p.shapeHeight ?? 14, 9), [[0, 1, -(hgt * 0.7)], 0]),
-          cut(box(0, 0, 7, 16, p.shapeHeight ?? 14, 16), [[0, 1, -(hgt * 1.3)], hgt * 0.35]),
+          cut(box(0, 0, 0, 16, h, 10), [[0, 1, -(k * 0.7)], 0]),
+          cut(box(0, 0, 7, 16, h, 16), [[0, 1, -(k * 1.25)], k * 0.28]),
         ];
       },
     },
@@ -704,6 +706,7 @@
     mound: {
       label: "Loma", states: ["default", "inverted"],
       params: [["radius", "Radio", 4, 10, "Tamaño de la loma"]],
+      // Semiesfera real (el motor la rellena por distancia → forma redondeada, no escalones).
       boxes: (p) => {
         const r = (p.radius ?? 8) / 16, c = 0.5;
         return [{ min: [c - r, 0, c - r], max: [c + r, r, c + r], solid: "hemisphere", center: [c, 0, c], radius: r }];
@@ -712,21 +715,29 @@
     moundTall: {
       label: "Loma alta", states: ["default", "inverted"],
       params: [["radius", "Ancho", 4, 10, "Radio base"], ["shapeHeight", "Altura", 6, 16, "Altura"]],
+      // Semiesfera + pequeño cono superior para que no quede aplastada.
       boxes: (p) => {
-        const r = (p.radius ?? 7) / 16, h = (p.shapeHeight ?? 12) / 16, c = 0.5;
-        return [{ min: [c - r, 0, c - r], max: [c + r, h, c + r], solid: "hemisphere", center: [c, 0, c], radius: Math.max(r, h) }];
+        const r = (p.radius ?? 7) / 16;
+        const h = (p.shapeHeight ?? 12) / 16;
+        const c = 0.5;
+        const k = 1.6 * (h / Math.max(r, 0.1));
+        return [
+          { min: [c - r, 0, c - r], max: [c + r, h * 0.7, c + r], solid: "hemisphere", center: [c, 0, c], radius: r },
+          cut(box((0.5 - r) * 16, 0, (0.5 - r) * 16, (0.5 + r) * 16, h * 16, (0.5 + r) * 16),
+            [[-k, 1, 0], 0], [[k, 1, 0], k], [[0, 1, -k], 0], [[0, 1, k], k]),
+        ];
       },
     },
     moundLayered: {
       label: "Loma estratificada", states: ["default", "inverted"],
       params: [["shapeHeight", "Altura", 8, 16, "Altura total"]],
-      // Capas de distinto tamaño → aspecto de colina sedimentaria.
+      // Capas con bordes ligeramente inclinados (cuts) para que no se vean cubos apilados.
       boxes: (p) => {
         const h = p.shapeHeight ?? 14;
         return [
-          box(1, 0, 1, 15, h * 0.35, 15),
-          box(2.5, 0, 2.5, 13.5, h * 0.65, 13.5),
-          box(4, 0, 4, 12, h, 12),
+          cut(box(0.5, 0, 0.5, 15.5, h * 0.38, 15.5), [[0, 1, -0.15], 0], [[0, 1, 0.15], 0.15], [[-0.15, 1, 0], 0], [[0.15, 1, 0], 0.15]),
+          cut(box(2, 0, 2, 14, h * 0.68, 14), [[0, 1, -0.2], 0], [[0, 1, 0.2], 0.2], [[-0.2, 1, 0], 0], [[0.2, 1, 0], 0.2]),
+          cut(box(3.5, 0, 3.5, 12.5, h, 12.5), [[0, 1, -0.25], 0], [[0, 1, 0.25], 0.25], [[-0.25, 1, 0], 0], [[0.25, 1, 0], 0.25]),
         ];
       },
     },
@@ -770,35 +781,38 @@
       params: [["shapeHeight", "Altura", 8, 16, "Altura del borde"]],
       boxes: (p) => {
         const h = p.shapeHeight ?? 14;
+        // Pendiente fuerte + cornisa. El cut hace que bordes/pelos se apliquen en la superficie inclinada.
         return [
-          cut(box(0, 0, 0, 16, h, 16), [[0, 1, -2.1], 0]),
-          box(0, 0, 11, 16, h, 16),
+          cut(box(0, 0, 0, 16, h, 16), [[0, 1, -2.0], 0]),
+          cut(box(0, 0, 10, 16, h, 16), [[0, 1, -0.3], 0]),
         ];
       },
     },
     cliffFace: {
       label: "Cara de acantilado", states: ["default", "inverted"],
-      params: [["shapeHeight", "Altura", 8, 16, "Altura"], ["panel", "Profundidad", 4, 12, "Cuánto avanza hacia el frente"]],
-      // Pared casi vertical con relieve irregular (para muros de cañón).
+      params: [["shapeHeight", "Altura", 8, 16, "Altura"], ["panel", "Profundidad", 4, 12, "Profundidad del frente"]],
       boxes: (p) => {
         const h = p.shapeHeight ?? 14, d = p.panel ?? 8;
         return [
           box(0, 0, 16 - d, 16, h, 16),
-          box(0, 0, 16 - d - 2, 5, h * 0.7, 16 - d + 1),
-          box(11, 0, 16 - d - 3, 16, h * 0.85, 16 - d + 1),
+          // Salientes irregulares para romper la cara plana
+          box(0, 0, 16 - d - 2.5, 5.5, h * 0.65, 16 - d + 1),
+          box(10.5, 0, 16 - d - 3, 16, h * 0.8, 16 - d + 1),
+          box(4, h * 0.4, 16 - d - 1.5, 9, h * 0.55, 16 - d + 0.5),
         ];
       },
     },
     cliffStepped: {
       label: "Acantilado escalonado", states: ["default", "inverted"],
       params: [["shapeHeight", "Altura total", 10, 16, "Altura"]],
+      // Escalones con pequeña pendiente en el frente de cada uno (mejor aplicación de bordes).
       boxes: (p) => {
         const h = p.shapeHeight ?? 15;
-        const s = h / 4;
+        const s1 = h * 0.28, s2 = h * 0.52, s3 = h * 0.76;
         return [
-          box(0, 0, 0, 16, s, 5),
-          box(0, 0, 4, 16, s * 2, 9),
-          box(0, 0, 8, 16, s * 3, 13),
+          cut(box(0, 0, 0, 16, s1, 6), [[0, 1, -0.4], 0]),
+          cut(box(0, 0, 4, 16, s2, 10), [[0, 1, -0.35], 0]),
+          cut(box(0, 0, 8, 16, s3, 14), [[0, 1, -0.3], 0]),
           box(0, 0, 12, 16, h, 16),
         ];
       },
@@ -806,17 +820,16 @@
     cliffLayered: {
       label: "Acantilado estratificado", states: ["default", "inverted"],
       params: [["shapeHeight", "Altura", 10, 16, "Altura total"]],
-      // Capas de distinto avance → aspecto de roca sedimentaria (como en los ejemplos).
       boxes: (p) => {
         const h = p.shapeHeight ?? 15;
         return [
-          box(0, 0, 3, 16, h * 0.28, 16),
-          box(0, 0, 5, 16, h * 0.52, 16),
-          box(0, 0, 7, 16, h * 0.75, 16),
-          box(0, 0, 9, 16, h, 16),
-          // pequeños salientes irregulares
-          box(0, h * 0.3, 1, 6, h * 0.45, 5),
-          box(10, h * 0.55, 2, 16, h * 0.7, 7),
+          cut(box(0, 0, 2, 16, h * 0.3, 16), [[0, 1, -0.25], 0]),
+          cut(box(0, 0, 4.5, 16, h * 0.55, 16), [[0, 1, -0.2], 0]),
+          cut(box(0, 0, 7, 16, h * 0.78, 16), [[0, 1, -0.18], 0]),
+          box(0, 0, 9.5, 16, h, 16),
+          // Salientes laterales irregulares
+          box(0, h * 0.25, 0.5, 5.5, h * 0.42, 5),
+          box(11, h * 0.5, 1.5, 16, h * 0.68, 6.5),
         ];
       },
     },
@@ -826,36 +839,34 @@
       boxes: (p) => {
         const h = p.shapeHeight ?? 14;
         return [
-          box(0, 0, 7, 16, h - 3, 16),
-          box(0, h - 4, 0, 16, h, 16),
-          cut(box(0, 0, 0, 16, h - 3, 9), [[0, 1, -1.4], 0]),
+          box(0, 0, 7, 16, h - 3.5, 16),
+          box(0, h - 4.5, 0, 16, h, 16),
+          cut(box(0, 0, 0, 16, h - 3.5, 9), [[0, 1, -1.35], 0]),
         ];
       },
     },
     cliffCorner: {
       label: "Esquina de acantilado", states: ["default", "inverted"],
       params: [["shapeHeight", "Altura", 8, 16, "Altura"]],
-      // Esquina exterior modular para cerrar formaciones.
       boxes: (p) => {
         const h = p.shapeHeight ?? 13;
         return [
           box(6, 0, 6, 16, h, 16),
-          box(0, 0, 10, 10, h * 0.7, 16),
-          box(10, 0, 0, 16, h * 0.7, 10),
+          cut(box(0, 0, 9, 11, h * 0.75, 16), [[0, 1, -0.4], 0]),
+          cut(box(9, 0, 0, 16, h * 0.75, 11), [[0, 1, -0.4], 0]),
         ];
       },
     },
     cliffEnd: {
       label: "Extremo de acantilado", states: ["default", "inverted"],
       params: [["shapeHeight", "Altura", 8, 16, "Altura"]],
-      // Terminación redondeada / irregular de un muro de acantilado.
       boxes: (p) => {
         const h = p.shapeHeight ?? 13;
         return [
           box(3, 0, 6, 13, h, 16),
-          box(0, 0, 9, 6, h * 0.75, 16),
-          box(10, 0, 9, 16, h * 0.75, 16),
-          box(5, 0, 3, 11, h * 0.5, 9),
+          cut(box(0, 0, 8, 6, h * 0.8, 16), [[0, 1, -0.5], 0]),
+          cut(box(10, 0, 8, 16, h * 0.8, 16), [[0, 1, -0.5], 0]),
+          cut(box(4, 0, 2, 12, h * 0.55, 9), [[0, 1, -0.6], 0]),
         ];
       },
     },
@@ -866,10 +877,12 @@
       params: [["shapeHeight", "Altura", 6, 16, "Altura de la ladera"]],
       boxes: (p) => {
         const h = p.shapeHeight ?? 13;
+        const k = 0.9 * (h / 16);
         return [
-          cut(box(0, 0, 0, 16, h, 16), [[0, 1, -0.85], 0]),
-          box(0, 0, 0, 16, 3, 4),
-          box(0, 0, 10, 16, Math.min(h, 9), 16),
+          cut(box(0, 0, 0, 16, h, 16), [[0, 1, -k], 0]),
+          // Pequeños rellanos irregulares que no rompen la pendiente principal
+          cut(box(0, 0, 0, 16, 3.5, 5), [[0, 1, -0.3], 0]),
+          cut(box(0, 0, 9, 16, Math.min(h, 10), 16), [[0, 1, -0.25], 0]),
         ];
       },
     },
@@ -879,9 +892,9 @@
       boxes: (p) => {
         const h = p.shapeHeight ?? 14;
         return [
-          box(0, 0, 0, 16, h * 0.3, 6),
-          box(0, 0, 4, 16, h * 0.55, 10),
-          box(0, 0, 8, 16, h * 0.8, 14),
+          cut(box(0, 0, 0, 16, h * 0.32, 6.5), [[0, 1, -0.45], 0]),
+          cut(box(0, 0, 4, 16, h * 0.58, 11), [[0, 1, -0.4], 0]),
+          cut(box(0, 0, 8.5, 16, h * 0.82, 14.5), [[0, 1, -0.35], 0]),
           box(0, 0, 12, 16, h, 16),
         ];
       },
@@ -890,7 +903,7 @@
       label: "Cresta", states: ["default", "inverted"],
       params: [["shapeHeight", "Altura", 6, 16, "Altura de la cresta"]],
       boxes: (p) => {
-        const h = p.shapeHeight ?? 12, k = 2.4 * (h / 16);
+        const h = p.shapeHeight ?? 12, k = 2.3 * (h / 16);
         return [cut(box(0, 0, 0, 16, h, 16), [[0, 1, -k], 0], [[0, 1, k], k])];
       },
     },
@@ -901,7 +914,7 @@
         const h = p.shapeHeight ?? 8;
         return [
           box(0, 0, 5, 16, h, 16),
-          cut(box(0, 0, 0, 16, h, 7), [[0, 1, -1.15], 0]),
+          cut(box(0, 0, 0, 16, h, 7), [[0, 1, -1.1], 0]),
         ];
       },
     },
