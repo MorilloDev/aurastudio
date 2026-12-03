@@ -669,115 +669,201 @@
       ],
     },
 
-    // ── Terreno natural: montañas, acantilados, laderas ──────────────────────────────────────────────────────────
-    // Pensados para combinarse (Sumar / Restar) y crear siluetas orgánicas sin cuadrícula evidente.
+    // ── Terreno natural modular (inspirado en tiles de acantilados / montañas orgánicas) ────────────────────────
+    // Piezas separadas pensadas para apilarse y combinarse (Sumar / piezas extra) y formar
+    // montañas altas, acantilados largos, mesetas y formaciones rocosas irregulares.
 
-    mound: {
-      label: "Loma / Colina", states: ["default", "inverted"],
-      params: [["radius", "Radio", 4, 10, "Tamaño de la loma (dieciseisavos)"]],
-      // Semiesfera suave apoyada en el suelo: base de colinas y montículos.
+    // —— Bases y plataformas ——
+    platform: {
+      label: "Plataforma", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 2, 12, "Grosor de la plataforma"]],
+      boxes: (p) => [box(0, 0, 0, 16, p.shapeHeight ?? 6, 16)],
+    },
+    platformRound: {
+      label: "Plataforma redondeada", states: ["default", "inverted"],
+      params: [["radius", "Radio", 5, 10, "Tamaño"], ["shapeHeight", "Altura", 2, 10, "Grosor"]],
       boxes: (p) => {
-        const r = (p.radius ?? 8) / 16;
-        const c = 0.5;
+        const r = (p.radius ?? 8) / 16, h = (p.shapeHeight ?? 5) / 16, c = 0.5;
+        return [{ min: [c - r, 0, c - r], max: [c + r, h, c + r], solid: "cylinder", center: [c, h / 2, c], radius: r, axis: "y" }];
+      },
+    },
+    platformEdge: {
+      label: "Borde de plataforma", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 3, 12, "Altura del borde"]],
+      // Plataforma con frente en pendiente suave (para unir con laderas).
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 7;
+        return [
+          box(0, 0, 5, 16, h, 16),
+          cut(box(0, 0, 0, 16, h, 7), [[0, 1, -1.1], 0]),
+        ];
+      },
+    },
+
+    // —— Lomas y colinas ——
+    mound: {
+      label: "Loma", states: ["default", "inverted"],
+      params: [["radius", "Radio", 4, 10, "Tamaño de la loma"]],
+      boxes: (p) => {
+        const r = (p.radius ?? 8) / 16, c = 0.5;
         return [{ min: [c - r, 0, c - r], max: [c + r, r, c + r], solid: "hemisphere", center: [c, 0, c], radius: r }];
       },
     },
     moundTall: {
       label: "Loma alta", states: ["default", "inverted"],
-      params: [["radius", "Ancho", 4, 10, "Radio de la base"], ["shapeHeight", "Altura", 6, 16, "Altura de la loma"]],
-      // Loma más alta que ancha: se estira la semiesfera en Y.
+      params: [["radius", "Ancho", 4, 10, "Radio base"], ["shapeHeight", "Altura", 6, 16, "Altura"]],
       boxes: (p) => {
-        const r = (p.radius ?? 7) / 16;
-        const h = (p.shapeHeight ?? 12) / 16;
-        const c = 0.5;
-        // Usamos esfera recortada por debajo del ecuador y escalada en Y de forma aproximada con el bounding box.
-        return [{
-          min: [c - r, 0, c - r], max: [c + r, h, c + r],
-          solid: "hemisphere", center: [c, 0, c], radius: Math.max(r, h),
-        }];
+        const r = (p.radius ?? 7) / 16, h = (p.shapeHeight ?? 12) / 16, c = 0.5;
+        return [{ min: [c - r, 0, c - r], max: [c + r, h, c + r], solid: "hemisphere", center: [c, 0, c], radius: Math.max(r, h) }];
       },
     },
-    peak: {
-      label: "Cima / Pico", states: ["default", "inverted"],
-      params: [["shapeHeight", "Altura", 6, 16, "Altura del pico"]],
-      // Pico piramidal irregular (más natural que una pirámide perfecta): las caras no son simétricas.
+    moundLayered: {
+      label: "Loma estratificada", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 8, 16, "Altura total"]],
+      // Capas de distinto tamaño → aspecto de colina sedimentaria.
       boxes: (p) => {
         const h = p.shapeHeight ?? 14;
-        const k = 2 * (h / 16);
-        // Cortes con pendientes distintas en X y Z para romper la simetría perfecta.
+        return [
+          box(1, 0, 1, 15, h * 0.35, 15),
+          box(2.5, 0, 2.5, 13.5, h * 0.65, 13.5),
+          box(4, 0, 4, 12, h, 12),
+        ];
+      },
+    },
+
+    // —— Picos y cimas ——
+    peak: {
+      label: "Pico", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 6, 16, "Altura del pico"]],
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 14, k = 2 * (h / 16);
         return [cut(box(0, 0, 0, 16, h, 16),
-          [[-k * 0.9, 1, 0], 0],
-          [[k * 1.15, 1, 0], k * 1.05],
-          [[0, 1, -k * 1.1], 0],
-          [[0, 1, k * 0.85], k * 0.9])];
+          [[-k * 0.9, 1, 0], 0], [[k * 1.15, 1, 0], k * 1.05],
+          [[0, 1, -k * 1.1], 0], [[0, 1, k * 0.85], k * 0.9])];
       },
     },
     peakSoft: {
       label: "Cima suave", states: ["default", "inverted"],
-      params: [["radius", "Ancho", 5, 10, "Ancho de la base"], ["shapeHeight", "Altura", 6, 16, "Altura"]],
-      // Combinación de loma + pequeño pico para cimas redondeadas de montaña.
+      params: [["radius", "Ancho", 5, 10, "Ancho base"], ["shapeHeight", "Altura", 6, 16, "Altura"]],
       boxes: (p) => {
-        const r = (p.radius ?? 8) / 16;
-        const h = (p.shapeHeight ?? 12) / 16;
-        const c = 0.5;
+        const r = (p.radius ?? 8) / 16, h = (p.shapeHeight ?? 12) / 16, c = 0.5;
         return [
-          { min: [c - r, 0, c - r], max: [c + r, h * 0.7, c + r], solid: "hemisphere", center: [c, 0, c], radius: r },
-          cut(box(2, 0, 2, 14, p.shapeHeight ?? 12, 14),
-            [[-1.6, 1, 0], 0], [[1.6, 1, 0], 1.6],
-            [[0, 1, -1.6], 0], [[0, 1, 1.6], 1.6]),
+          { min: [c - r, 0, c - r], max: [c + r, h * 0.65, c + r], solid: "hemisphere", center: [c, 0, c], radius: r },
+          cut(box(2.5, 0, 2.5, 13.5, p.shapeHeight ?? 12, 13.5),
+            [[-1.5, 1, 0], 0], [[1.5, 1, 0], 1.5], [[0, 1, -1.5], 0], [[0, 1, 1.5], 1.5]),
         ];
       },
     },
+    peakSharp: {
+      label: "Pico afilado", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 8, 16, "Altura"]],
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 15, k = 2.8 * (h / 16);
+        return [cut(box(1, 0, 1, 15, h, 15),
+          [[-k, 1, 0], 0], [[k, 1, 0], k], [[0, 1, -k], 0], [[0, 1, k], k])];
+      },
+    },
+
+    // —— Acantilados y paredes rocosas (modulares) ——
     cliff: {
       label: "Acantilado", states: ["default", "inverted"],
-      params: [["shapeHeight", "Altura del borde", 8, 16, "Altura del canto superior"]],
-      // Cara casi vertical con borde superior irregular (pendiente muy pronunciada).
+      params: [["shapeHeight", "Altura", 8, 16, "Altura del borde"]],
       boxes: (p) => {
         const h = p.shapeHeight ?? 14;
-        // Frente bajo, fondo alto: pendiente muy empinada + pequeño escalón superior natural.
         return [
-          cut(box(0, 0, 0, 16, h, 16), [[0, 1, -2.2], 0]),
-          box(0, 0, 12, 16, h, 16), // cornisa superior un poco más alta
+          cut(box(0, 0, 0, 16, h, 16), [[0, 1, -2.1], 0]),
+          box(0, 0, 11, 16, h, 16),
+        ];
+      },
+    },
+    cliffFace: {
+      label: "Cara de acantilado", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 8, 16, "Altura"], ["panel", "Profundidad", 4, 12, "Cuánto avanza hacia el frente"]],
+      // Pared casi vertical con relieve irregular (para muros de cañón).
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 14, d = p.panel ?? 8;
+        return [
+          box(0, 0, 16 - d, 16, h, 16),
+          box(0, 0, 16 - d - 2, 5, h * 0.7, 16 - d + 1),
+          box(11, 0, 16 - d - 3, 16, h * 0.85, 16 - d + 1),
         ];
       },
     },
     cliffStepped: {
       label: "Acantilado escalonado", states: ["default", "inverted"],
-      // Varios rellanos irregulares: aspecto de acantilado erosionado o terraza natural.
-      boxes: () => [
-        box(0, 0, 0, 16, 5, 6),
-        box(0, 0, 5, 16, 9, 10),
-        box(0, 0, 9, 16, 13, 14),
-        box(0, 0, 13, 16, 16, 16),
-      ],
+      params: [["shapeHeight", "Altura total", 10, 16, "Altura"]],
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 15;
+        const s = h / 4;
+        return [
+          box(0, 0, 0, 16, s, 5),
+          box(0, 0, 4, 16, s * 2, 9),
+          box(0, 0, 8, 16, s * 3, 13),
+          box(0, 0, 12, 16, h, 16),
+        ];
+      },
+    },
+    cliffLayered: {
+      label: "Acantilado estratificado", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 10, 16, "Altura total"]],
+      // Capas de distinto avance → aspecto de roca sedimentaria (como en los ejemplos).
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 15;
+        return [
+          box(0, 0, 3, 16, h * 0.28, 16),
+          box(0, 0, 5, 16, h * 0.52, 16),
+          box(0, 0, 7, 16, h * 0.75, 16),
+          box(0, 0, 9, 16, h, 16),
+          // pequeños salientes irregulares
+          box(0, h * 0.3, 1, 6, h * 0.45, 5),
+          box(10, h * 0.55, 2, 16, h * 0.7, 7),
+        ];
+      },
     },
     cliffOverhang: {
       label: "Acantilado con voladizo", states: ["default", "inverted"],
       params: [["shapeHeight", "Altura", 10, 16, "Altura total"]],
-      // Cara vertical + voladizo superior (útil para cuevas o acantilados con techo).
       boxes: (p) => {
         const h = p.shapeHeight ?? 14;
         return [
-          box(0, 0, 6, 16, h - 3, 16),           // cuerpo vertical
-          box(0, h - 4, 0, 16, h, 16),            // voladizo que sobresale hacia el frente
-          cut(box(0, 0, 0, 16, h - 3, 8), [[0, 1, -1.5], 0]), // transición inferior
+          box(0, 0, 7, 16, h - 3, 16),
+          box(0, h - 4, 0, 16, h, 16),
+          cut(box(0, 0, 0, 16, h - 3, 9), [[0, 1, -1.4], 0]),
         ];
       },
     },
-    ridge: {
-      label: "Cresta / Arista", states: ["default", "inverted"],
-      params: [["shapeHeight", "Altura", 6, 16, "Altura de la cresta"]],
-      // Arista alargada (como gable pero más afilada y natural).
+    cliffCorner: {
+      label: "Esquina de acantilado", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 8, 16, "Altura"]],
+      // Esquina exterior modular para cerrar formaciones.
       boxes: (p) => {
-        const h = p.shapeHeight ?? 12;
-        const k = 2.4 * (h / 16);
-        return [cut(box(0, 0, 0, 16, h, 16), [[0, 1, -k], 0], [[0, 1, k], k])];
+        const h = p.shapeHeight ?? 13;
+        return [
+          box(6, 0, 6, 16, h, 16),
+          box(0, 0, 10, 10, h * 0.7, 16),
+          box(10, 0, 0, 16, h * 0.7, 10),
+        ];
       },
     },
+    cliffEnd: {
+      label: "Extremo de acantilado", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 8, 16, "Altura"]],
+      // Terminación redondeada / irregular de un muro de acantilado.
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 13;
+        return [
+          box(3, 0, 6, 13, h, 16),
+          box(0, 0, 9, 6, h * 0.75, 16),
+          box(10, 0, 9, 16, h * 0.75, 16),
+          box(5, 0, 3, 11, h * 0.5, 9),
+        ];
+      },
+    },
+
+    // —— Laderas y rampas naturales ——
     slopeNatural: {
       label: "Ladera natural", states: ["default", "inverted"],
       params: [["shapeHeight", "Altura", 6, 16, "Altura de la ladera"]],
-      // Pendiente principal + pequeños escalones irregulares para romper la planitud.
       boxes: (p) => {
         const h = p.shapeHeight ?? 13;
         return [
@@ -787,13 +873,86 @@
         ];
       },
     },
+    slopeLayered: {
+      label: "Ladera estratificada", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 8, 16, "Altura"]],
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 14;
+        return [
+          box(0, 0, 0, 16, h * 0.3, 6),
+          box(0, 0, 4, 16, h * 0.55, 10),
+          box(0, 0, 8, 16, h * 0.8, 14),
+          box(0, 0, 12, 16, h, 16),
+        ];
+      },
+    },
+    ridge: {
+      label: "Cresta", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 6, 16, "Altura de la cresta"]],
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 12, k = 2.4 * (h / 16);
+        return [cut(box(0, 0, 0, 16, h, 16), [[0, 1, -k], 0], [[0, 1, k], k])];
+      },
+    },
     terrace: {
       label: "Terraza / Bancal", states: ["default", "inverted"],
-      // Plataforma elevada con borde frontal en pendiente suave (útil para bancales y mesetas).
-      boxes: () => [
-        box(0, 0, 4, 16, 10, 16),
-        cut(box(0, 0, 0, 16, 10, 6), [[0, 1, -1.2], 0]),
-      ],
+      params: [["shapeHeight", "Altura", 4, 12, "Altura de la terraza"]],
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 8;
+        return [
+          box(0, 0, 5, 16, h, 16),
+          cut(box(0, 0, 0, 16, h, 7), [[0, 1, -1.15], 0]),
+        ];
+      },
+    },
+
+    // —— Rocas y formaciones sueltas (para decorar o apilar) ——
+    rock: {
+      label: "Roca", states: ["default"],
+      params: [["radius", "Tamaño", 3, 9, "Tamaño de la roca"]],
+      boxes: (p) => {
+        const r = (p.radius ?? 5) / 16, c = 0.5;
+        return [{ min: [c - r, 0, c - r], max: [c + r, r * 1.3, c + r], solid: "sphere", center: [c, r * 0.55, c], radius: r }];
+      },
+    },
+    rockStack: {
+      label: "Montón de rocas", states: ["default"],
+      params: [["shapeHeight", "Altura", 6, 14, "Altura del montón"]],
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 10;
+        return [
+          box(2, 0, 2, 10, h * 0.45, 11),
+          box(6, 0, 5, 14, h * 0.7, 14),
+          box(4, 0, 3, 12, h, 12),
+        ];
+      },
+    },
+    rockArch: {
+      label: "Arco rocoso", states: ["default"],
+      params: [["shapeHeight", "Altura", 8, 16, "Altura del arco"], ["radius", "Radio del hueco", 3, 7, "Tamaño del hueco"]],
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 13, r = (p.radius ?? 5) / 16;
+        return [
+          box(0, 0, 4, 4, h, 12),
+          box(12, 0, 4, 16, h, 12),
+          box(0, h - 4, 3, 16, h, 13),
+          { min: [0.15, 0.15, 0.25], max: [0.85, 0.75, 0.75], solid: "cylinder", center: [0.5, 0.45, 0.5], radius: r, axis: "z", hole: true },
+        ];
+      },
+    },
+
+    // —— Huecos / lagunas (para combinar con plataformas) ——
+    pond: {
+      label: "Charca / Laguna", states: ["default"],
+      params: [["radius", "Tamaño", 4, 9, "Radio de la charca"], ["layer", "Profundidad", 1, 5, "Profundidad"]],
+      boxes: (p) => {
+        const r = (p.radius ?? 7) / 16, d = (p.layer ?? 3) / 16, c = 0.5;
+        // Anillo de tierra + hueco central (se rellena con agua en el material).
+        return [
+          { min: [c - r - 0.08, 0, c - r - 0.08], max: [c + r + 0.08, 0.25, c + r + 0.08], solid: "cylinder", center: [c, 0.12, c], radius: r + 0.08, axis: "y" },
+          { min: [c - r, 0, c - r], max: [c + r, d, c + r], solid: "cylinder", center: [c, d / 2, c], radius: r, axis: "y", hole: true },
+        ];
+      },
     },
 
     custom: {
