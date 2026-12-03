@@ -327,6 +327,43 @@
       // Second half: from half height to the top.
       boxes: () => [cut(FULL, [[0, 1, -0.5], 0.5])],
     },
+    // Rampa más suave y natural (pendiente menos agresiva, útil para laderas).
+    rampGentle: {
+      label: "Rampa suave", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura final", 4, 16, "Altura que alcanza la rampa en dieciseisavos"]],
+      boxes: (p) => {
+        const h = (p.shapeHeight ?? 12) / 16;
+        // Pendiente más tendida: sube solo hasta h en el fondo.
+        return [cut(box(0, 0, 0, 16, p.shapeHeight ?? 12, 16), [[0, 1, -h], 0])];
+      },
+    },
+    // Rampa curva aproximada con varios planos (aspecto más orgánico que una rampa recta).
+    rampCurve: {
+      label: "Rampa curva", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 6, 16, "Altura total de la curva"]],
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 14;
+        // Tres tramos de distinta pendiente para simular una curva suave (cóncava).
+        return [
+          box(0, 0, 0, 16, Math.max(1, h * 0.25), 5.5),
+          box(0, 0, 5, 16, Math.max(2, h * 0.55), 11),
+          box(0, 0, 10.5, 16, h, 16),
+        ];
+      },
+    },
+    // Versión con cortes reales (pendiente continua por tramos).
+    rampCurveSmooth: {
+      label: "Rampa curva (suave)", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 6, 16, "Altura total"]],
+      boxes: (p) => {
+        const hgt = (p.shapeHeight ?? 14) / 16;
+        // Dos planos que cambian de inclinación a mitad de camino → aspecto curvado.
+        return [
+          cut(box(0, 0, 0, 16, p.shapeHeight ?? 14, 9), [[0, 1, -(hgt * 0.7)], 0]),
+          cut(box(0, 0, 7, 16, p.shapeHeight ?? 14, 16), [[0, 1, -(hgt * 1.3)], hgt * 0.35]),
+        ];
+      },
+    },
     slopePanel: {
       label: "Panel inclinado", states: ["default", "inverted"],
       // A thin panel lying on the ramp's diagonal, from the bottom front edge to the top back edge.
@@ -621,6 +658,144 @@
       // Three thin steps instead of the game's two-step stair: a gentler staircase.
       boxes: () => [box(0, 0, 0, 16, 5.33, 16), box(0, 5.33, 5.33, 16, 10.67, 16), box(0, 10.67, 10.67, 16, 16, 16)],
     },
+    stepsNatural: {
+      label: "Escalones naturales", states: ["default", "inverted"],
+      // Escalones irregulares de anchos y alturas distintas → aspecto de roca erosionada.
+      boxes: () => [
+        box(0, 0, 0, 16, 4, 16),
+        box(0, 4, 3, 16, 7.5, 16),
+        box(0, 7.5, 7, 16, 11.5, 16),
+        box(0, 11.5, 11, 16, 16, 16),
+      ],
+    },
+
+    // ── Terreno natural: montañas, acantilados, laderas ──────────────────────────────────────────────────────────
+    // Pensados para combinarse (Sumar / Restar) y crear siluetas orgánicas sin cuadrícula evidente.
+
+    mound: {
+      label: "Loma / Colina", states: ["default", "inverted"],
+      params: [["radius", "Radio", 4, 10, "Tamaño de la loma (dieciseisavos)"]],
+      // Semiesfera suave apoyada en el suelo: base de colinas y montículos.
+      boxes: (p) => {
+        const r = (p.radius ?? 8) / 16;
+        const c = 0.5;
+        return [{ min: [c - r, 0, c - r], max: [c + r, r, c + r], solid: "hemisphere", center: [c, 0, c], radius: r }];
+      },
+    },
+    moundTall: {
+      label: "Loma alta", states: ["default", "inverted"],
+      params: [["radius", "Ancho", 4, 10, "Radio de la base"], ["shapeHeight", "Altura", 6, 16, "Altura de la loma"]],
+      // Loma más alta que ancha: se estira la semiesfera en Y.
+      boxes: (p) => {
+        const r = (p.radius ?? 7) / 16;
+        const h = (p.shapeHeight ?? 12) / 16;
+        const c = 0.5;
+        // Usamos esfera recortada por debajo del ecuador y escalada en Y de forma aproximada con el bounding box.
+        return [{
+          min: [c - r, 0, c - r], max: [c + r, h, c + r],
+          solid: "hemisphere", center: [c, 0, c], radius: Math.max(r, h),
+        }];
+      },
+    },
+    peak: {
+      label: "Cima / Pico", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 6, 16, "Altura del pico"]],
+      // Pico piramidal irregular (más natural que una pirámide perfecta): las caras no son simétricas.
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 14;
+        const k = 2 * (h / 16);
+        // Cortes con pendientes distintas en X y Z para romper la simetría perfecta.
+        return [cut(box(0, 0, 0, 16, h, 16),
+          [[-k * 0.9, 1, 0], 0],
+          [[k * 1.15, 1, 0], k * 1.05],
+          [[0, 1, -k * 1.1], 0],
+          [[0, 1, k * 0.85], k * 0.9])];
+      },
+    },
+    peakSoft: {
+      label: "Cima suave", states: ["default", "inverted"],
+      params: [["radius", "Ancho", 5, 10, "Ancho de la base"], ["shapeHeight", "Altura", 6, 16, "Altura"]],
+      // Combinación de loma + pequeño pico para cimas redondeadas de montaña.
+      boxes: (p) => {
+        const r = (p.radius ?? 8) / 16;
+        const h = (p.shapeHeight ?? 12) / 16;
+        const c = 0.5;
+        return [
+          { min: [c - r, 0, c - r], max: [c + r, h * 0.7, c + r], solid: "hemisphere", center: [c, 0, c], radius: r },
+          cut(box(2, 0, 2, 14, p.shapeHeight ?? 12, 14),
+            [[-1.6, 1, 0], 0], [[1.6, 1, 0], 1.6],
+            [[0, 1, -1.6], 0], [[0, 1, 1.6], 1.6]),
+        ];
+      },
+    },
+    cliff: {
+      label: "Acantilado", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura del borde", 8, 16, "Altura del canto superior"]],
+      // Cara casi vertical con borde superior irregular (pendiente muy pronunciada).
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 14;
+        // Frente bajo, fondo alto: pendiente muy empinada + pequeño escalón superior natural.
+        return [
+          cut(box(0, 0, 0, 16, h, 16), [[0, 1, -2.2], 0]),
+          box(0, 0, 12, 16, h, 16), // cornisa superior un poco más alta
+        ];
+      },
+    },
+    cliffStepped: {
+      label: "Acantilado escalonado", states: ["default", "inverted"],
+      // Varios rellanos irregulares: aspecto de acantilado erosionado o terraza natural.
+      boxes: () => [
+        box(0, 0, 0, 16, 5, 6),
+        box(0, 0, 5, 16, 9, 10),
+        box(0, 0, 9, 16, 13, 14),
+        box(0, 0, 13, 16, 16, 16),
+      ],
+    },
+    cliffOverhang: {
+      label: "Acantilado con voladizo", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 10, 16, "Altura total"]],
+      // Cara vertical + voladizo superior (útil para cuevas o acantilados con techo).
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 14;
+        return [
+          box(0, 0, 6, 16, h - 3, 16),           // cuerpo vertical
+          box(0, h - 4, 0, 16, h, 16),            // voladizo que sobresale hacia el frente
+          cut(box(0, 0, 0, 16, h - 3, 8), [[0, 1, -1.5], 0]), // transición inferior
+        ];
+      },
+    },
+    ridge: {
+      label: "Cresta / Arista", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 6, 16, "Altura de la cresta"]],
+      // Arista alargada (como gable pero más afilada y natural).
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 12;
+        const k = 2.4 * (h / 16);
+        return [cut(box(0, 0, 0, 16, h, 16), [[0, 1, -k], 0], [[0, 1, k], k])];
+      },
+    },
+    slopeNatural: {
+      label: "Ladera natural", states: ["default", "inverted"],
+      params: [["shapeHeight", "Altura", 6, 16, "Altura de la ladera"]],
+      // Pendiente principal + pequeños escalones irregulares para romper la planitud.
+      boxes: (p) => {
+        const h = p.shapeHeight ?? 13;
+        return [
+          cut(box(0, 0, 0, 16, h, 16), [[0, 1, -0.85], 0]),
+          box(0, 0, 0, 16, 3, 4),
+          box(0, 0, 10, 16, Math.min(h, 9), 16),
+        ];
+      },
+    },
+    terrace: {
+      label: "Terraza / Bancal", states: ["default", "inverted"],
+      // Plataforma elevada con borde frontal en pendiente suave (útil para bancales y mesetas).
+      boxes: () => [
+        box(0, 0, 4, 16, 10, 16),
+        cut(box(0, 0, 0, 16, 10, 6), [[0, 1, -1.2], 0]),
+      ],
+    },
+
     custom: {
       label: "Personalizada", states: ["default", "inverted", "vertical", "horizontal"],
       boxes: (p) => parseCustom(p.custom),
