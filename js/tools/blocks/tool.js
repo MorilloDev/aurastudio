@@ -1,6 +1,6 @@
 "use strict";
 
-// Bloques: builds tile sprites (cube, slab, stair, fence…) from face textures of an atlas or a loose texture, with
+// Bloques: builds tile sprites (cube, slab, stair, fence…) from face textures of an atlas or a loose texture (one per face, or in grid mode nine per face), with
 // procedural ragged edges painted with the face's own texture, hairs, the face light of the Blender materials, ambient
 // occlusion, depth and a grayscale pass, rendered with the game's camera — and every variant the tile's "art" map needs
 // (states × front / back) in one go. The heavy parts are engine.js / shapes.js / hair.js; this file is the panel, the
@@ -24,10 +24,13 @@
   const MAPS = [["color", ""], ["normal", "_n"], ["depth", "_depth"], ["ao", "_ao"], ["gray", "_gray"]];
   const PREFS_KEY = "blocks:settings";
 
+  // Each visible face has its own texture («normal» mode) and, for the «cuadrícula» mode, nine cells in reading order
+  // (row 0 = top of the face): null = the cell shows the face's own texture, else { key, cx, cy, rot, flip }.
+  const emptyCells = () => Array(9).fill(null);
   const emptySlots = () => ({
-    top: { key: null, cx: 0, cy: 0, rot: 0, flip: false },
-    left: { key: null, cx: 0, cy: 0, rot: 0, flip: false },
-    right: { key: null, cx: 0, cy: 0, rot: 0, flip: false },
+    top: { key: null, cx: 0, cy: 0, rot: 0, flip: false, cells: emptyCells() },
+    left: { key: null, cx: 0, cy: 0, rot: 0, flip: false, cells: emptyCells() },
+    right: { key: null, cx: 0, cy: 0, rot: 0, flip: false, cells: emptyCells() },
     ore: { key: null, cx: 0, cy: 0, rot: 0, flip: false },   // the mineral's texture (optional)
   });
 
@@ -147,7 +150,8 @@
     sheets = [];
     images = new Map();      // source key -> { key, name, w, h, rgba, sheet }
     slots = emptySlots();
-    activeSlot = "all";
+    activeSlot = "all";            // "all" | "top" | "left" | "right" | "ore" (normal mode); "grid" | "ore" (grid mode)
+    gridSel = { face: "top", cell: 4 };   // the cell a click on the sheet fills in grid mode
     view = "color";
     result = null;
     variantList = [];
@@ -170,6 +174,7 @@
       this.biomes = [Tint.DEFAULT_TINT];
       this.#loadBiomes();
       host.appendChild(this.#buildLayout());
+      this.#syncMode();
       this.ctx = new ContextView(this.viewEl, { biomes: this.biomes });
       this.#showContext(this.contextChk.get());
       new ResizeObserver(() => { this.#drawPicker(); this.#drawPreview(); }).observe(this.root);
@@ -224,6 +229,7 @@
         if (recipe.exportScale != null) this.exportScale = recipe.exportScale;
         if (recipe.tint) this.tint = Tint.merge(recipe.tint);
         this.#save();
+        if (this.modeSeg) this.#syncMode();
         this.#rebuildPanel?.();
         this.#schedule?.();
       } catch (err) {
@@ -255,6 +261,13 @@
       this.faceRot = {};
       this.pickerCanvas = h("canvas", { class: "bk-picker", onclick: (e) => this.#pickCell(e) });
       this.slotInfo = h("div", { class: "bk-slotinfo" });
+      this.modeSeg = segmented({
+        label: "Texturas", value: this.o.grid.enabled ? "grid" : "normal",
+        options: [["normal", "Normal", "Una textura por cara"],
+          ["grid", "Cuadrícula 3×3", "Cada cara en 3×3, con una textura distinta en cada cuadro; se mezclan entre sí"]],
+        onChange: (v) => this.#setGridMode(v === "grid"),
+      });
+      this.gridBox = this.#buildGridBox();
       const left = h("div", { class: "bk-list" },
         h("div", { class: "head" },
           h("div", { class: "row" }, h("button", { class: "grow", onclick: () => this.fileInput.click() }, "Abrir textura suelta…"), this.fileInput),
@@ -262,7 +275,9 @@
         this.listEl,
         h("div", { class: "bk-pick" },
           h("div", { class: "field" }, h("label", null, "Celda (px)"), this.cellInput),
+          this.modeSeg.el,
           this.slotSeg.el,
+          this.gridBox,
           h("div", { class: "bk-picker-wrap scroll" }, this.pickerCanvas),
           this.slotInfo));
 
@@ -761,30 +776,6 @@
         label: { color: "Color", normal: "Normales", depth: "Profundidad", ao: "AO", gray: "Grises" }[k],
         value: k === "color" || k === "normal",
       }));
-      // ── Terrain Set (Godot) ────────────────────────────────────────────────
-      // Genera un tilesheet listo para TileMapLayer + Terrain Set.
-      // Usa las texturas actuales de top/left/right (soporta grass+dirt, etc.).
-      this.terrainLayout = select({
-        label: "Layout",
-        value: "connected",
-        options: [
-          ["connected", "Patrón conectado (ejemplo)"],
-          ["grid4", "Cuadrícula 4×4"],
-          ["single", "Solo 1 tile"],
-        ],
-      });
-      this.terrainCols = select({
-        label: "Columnas",
-        value: "6",
-        options: [["4", "4"], ["5", "5"], ["6", "6"], ["8", "8"]],
-      });
-      const terrain = section({ id: "bk-terrain", title: "Terrain Set (Godot)" },
-        h("p", { class: "note" }, "Genera un tilesheet con el bloque actual (texturas top/left/right). Ideal para importar en Godot 4 como Terrain Set del TileMapLayer. Soporta combinaciones grass+dirt, grass+camino, etc."),
-        this.terrainLayout.el,
-        this.terrainCols.el,
-        h("button", { class: "primary", onclick: () => this.#generateTerrainSet() }, "Generar y descargar Terrain Set"),
-        h("button", { onclick: () => this.#downloadTerrainSingle() }, "Descargar solo el tile base"));
-
       const output = section({ id: "bk-out", title: "Vista previa" },
         this.sizeSel.el,
         h("div", { class: "bk-maps" }, this.mapChecks.map((c) => c.el)),
@@ -798,7 +789,8 @@
       this.tintUi = TP.tintSection({ id: "bk-tint", state: this.tint, biomes: this.biomes,
         onChange: () => { this.#save(); this.#schedule(); } });
       this.panelScroll = h("div", { class: "scroll" }, shape.el, this.#extrasSection().el, this.#holesSection().el,
-        stone.el, variants.el, maskSection.el, cover.el, hair.el, light.el, pixel.el, this.tintUi.el, terrain.el, output.el);
+        stone.el, ...(this.o.grid.enabled ? [this.#gridSection().el] : []), variants.el, maskSection.el, cover.el, hair.el, light.el,
+        pixel.el, this.tintUi.el, output.el);
       for (const sec of [maskSection, cover, hair, light, pixel]) sec.el.classList.add("adv");
       const detail = h("span");
       this.panel = h("div", { class: "bk-panel" },
@@ -807,6 +799,7 @@
             this.o = E.merge({});
             this.piece = mergePiece();
             this.#resetPreview();
+            this.#syncMode();
             this.#save(); this.#rebuildPanel(); this.#schedule();
           } }, "↺ Todo")),
         this.panelScroll);
@@ -840,7 +833,7 @@
     }
 
     #listItem(key, title, sub, sheet = null) {
-      const used = SLOTS.filter(([k]) => this.slots[k].key === key).map(([, , c]) => h("span", { class: "swatch", style: { background: c } }));
+      const used = SLOTS.filter(([k]) => this.slots[k].key === key || (this.o.grid.enabled && this.slots[k].cells.some((c) => c?.key === key))).map(([, , c]) => h("span", { class: "swatch", style: { background: c } }));
       return h("div", { class: ["bk-sheet", this.pickerKey === key && "active"], onclick: () => this.#selectSource(key, sheet) },
         h("div", { class: "id" }, title, ...used), h("div", { class: "path" }, sub));
     }
@@ -872,8 +865,10 @@
       const key = "loose:" + file.name;
       this.images.set(key, { key, name: stripExt(file.name), ...img, sheet: null });
       // Only the face chosen in "Cara a asignar" takes it (all three with "Todas"), so each face can have its own file.
-      const targets = this.activeSlot === "all" ? SLOTS.map(([k]) => k) : [this.activeSlot];
-      for (const k of targets) Object.assign(this.slots[k], { key, cx: 0, cy: 0 });
+      if (!this.#assignGrid(key, 0, 0)) {
+        const targets = this.activeSlot === "all" ? SLOTS.map(([k]) => k) : [this.activeSlot];
+        for (const k of targets) Object.assign(this.slots[k], { key, cx: 0, cy: 0 });
+      }
       // A square loose texture is usually one face (the whole image); anything else is probably a small atlas,
       // so keep the current cell size if it tiles the image and otherwise guess the largest common grid.
       const tiles = (cs) => cs > 0 && img.w % cs === 0 && img.h % cs === 0 && cs < Math.max(img.w, img.h);
@@ -905,8 +900,10 @@
       // Cell size 0: the whole image is one face, so a click anywhere assigns it.
       const cx = this.cellSize ? Math.floor(x / this.cellSize) : 0, cy = this.cellSize ? Math.floor(y / this.cellSize) : 0;
       // «Todas» is the three faces; the mineral only when picked on its own.
-      const targets = this.activeSlot === "all" ? SLOTS.map(([k]) => k) : [this.activeSlot];
-      for (const k of targets) Object.assign(this.slots[k], { key: img.key, cx, cy });
+      if (!this.#assignGrid(img.key, cx, cy)) {
+        const targets = this.activeSlot === "all" ? SLOTS.map(([k]) => k) : [this.activeSlot];
+        for (const k of targets) Object.assign(this.slots[k], { key: img.key, cx, cy });
+      }
       this.#renderList();
       this.#drawPicker();
       this.#updateSlotControls();
@@ -919,12 +916,173 @@
         this.faceRot[k].rot.set(String(this.slots[k].rot));
         this.faceRot[k].flip.set(this.slots[k].flip);
       }
+      const grid = this.o.grid.enabled;
       this.slotInfo.replaceChildren(...[...SLOTS, ["ore", "Mineral", "#e0b040"]].map(([k, t, c]) => {
         const sl = this.slots[k];
         const img = sl.key ? this.images.get(sl.key) : null;
+        const own = grid && sl.cells ? sl.cells.filter(Boolean).length : 0;
         return h("div", { class: "row" }, h("span", { class: "swatch", style: { background: c } }),
-          h("span", { class: "grow" }, t), h("span", { class: "muted mono" }, img ? `${img.name} [${sl.cx}, ${sl.cy}]` : "—"));
+          h("span", { class: "grow" }, t),
+          h("span", { class: "muted mono" }, (img ? `${img.name} [${sl.cx}, ${sl.cy}]` : "—") + (own ? ` · ${own}/9` : "")));
       }));
+      if (this.gridBox) this.#refreshGrid();
+    }
+
+    // ── Grid mode ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Normal ↔ grid. In grid mode each face is a 3 × 3 of cells; a click on the sheet fills the chosen cell. */
+    #setGridMode(on) {
+      this.o.grid.enabled = on;
+      this.#syncMode();
+      this.#save();
+      this.#rebuildPanel();
+      this.#drawPicker();
+      this.#schedule();
+    }
+
+    /** Puts the left panel in line with the mode: the face selector in normal mode, the nine-cell pickers in grid mode. */
+    #syncMode() {
+      const grid = this.o.grid.enabled;
+      if (grid && this.activeSlot !== "ore") this.activeSlot = "grid";
+      if (!grid && this.activeSlot === "grid") this.activeSlot = "all";
+      this.modeSeg.set(grid ? "grid" : "normal");
+      this.slotSeg.set(this.activeSlot === "grid" ? "all" : this.activeSlot);
+      this.slotSeg.el.style.display = grid ? "none" : "";
+      this.gridBox.style.display = grid ? "" : "none";
+      this.#updateSlotControls();
+    }
+
+    #buildGridBox() {
+      this.gridThumbs = {};
+      const faces = SLOTS.map(([k, t, c]) => {
+        const cells = [];
+        for (let i = 0; i < 9; i++) {
+          const canvas = h("canvas", { width: 24, height: 24 });
+          const btn = h("button", { class: "bk-gcell", title: `${t} · fila ${Math.floor(i / 3) + 1}, columna ${(i % 3) + 1}`,
+            onclick: () => this.#selectCell(k, i) }, canvas);
+          this.gridThumbs[k + ":" + i] = { btn, canvas };
+          cells.push(btn);
+        }
+        return h("div", { class: "bk-gface" }, h("span", { class: "t", style: { color: c } }, t),
+          h("div", { class: "bk-ggrid", style: { borderColor: c } }, ...cells));
+      });
+      this.oreBtn = h("button", { class: "bk-gore", title: "La textura de la mena (opcional)",
+        onclick: () => { this.activeSlot = "ore"; this.#updateSlotControls(); this.#drawPicker(); } }, "Mineral");
+      this.cellLabel = h("div", { class: "muted bk-gcell-label" });
+      this.cellRot = select({ label: "Giro", value: "0", options: [["0", "0°"], ["90", "90°"], ["180", "180°"], ["270", "270°"]],
+        title: "Giro de la textura de este cuadro", onChange: (v) => this.#editCell((c) => { c.rot = Number(v); }) });
+      this.cellFlip = checkbox({ label: "Espejo", value: false, title: "Espejo de la textura de este cuadro",
+        onChange: (v) => this.#editCell((c) => { c.flip = v; }) });
+      const act = (label, title, fn) => h("button", { title, onclick: fn }, label);
+      return h("div", { class: "bk-gridbox" },
+        h("p", { class: "note" }, "Elige un cuadro y haz clic en una celda de la hoja. Los cuadros sin textura propia usan la de su cara (en tenue)."),
+        h("div", { class: "bk-gfaces" }, ...faces),
+        h("div", { class: "row" }, this.oreBtn, h("span", { class: "grow" })),
+        this.cellLabel,
+        h("div", { class: "row" }, this.cellRot.el, this.cellFlip.el),
+        h("div", { class: "row bk-gact" },
+          act("Quitar", "Este cuadro vuelve a la textura de su cara", () => this.#gridAction((sl, i) => { sl.cells[i] = null; })),
+          act("Llenar cara", "Los nueve cuadros de la cara con la textura de este cuadro (o la de la cara)", () => this.#gridAction((sl, i) => {
+            const src = sl.cells[i] ?? (sl.key ? { key: sl.key, cx: sl.cx, cy: sl.cy, rot: sl.rot, flip: sl.flip } : null);
+            if (src) sl.cells = Array.from({ length: 9 }, () => ({ ...src }));
+          })),
+          act("Limpiar cara", "Los nueve cuadros vuelven a la textura de su cara", () => this.#gridAction((sl) => { sl.cells = emptyCells(); }))));
+    }
+
+    #selectCell(face, cell) {
+      this.gridSel = { face, cell };
+      this.activeSlot = "grid";
+      this.#updateSlotControls();
+      this.#drawPicker();
+    }
+
+    /** A click on the sheet in grid mode fills the chosen cell (true); the mineral and normal mode go the usual way. */
+    #assignGrid(key, cx, cy) {
+      if (!this.o.grid.enabled || this.activeSlot === "ore") return false;
+      const { face, cell } = this.gridSel;
+      const sl = this.slots[face];
+      const prev = sl.cells[cell];
+      sl.cells[cell] = { key, cx, cy, rot: prev?.rot ?? 0, flip: prev?.flip ?? false };
+      // The face's own texture is what the empty cells show; a face with none yet takes this one.
+      if (!sl.key) Object.assign(sl, { key, cx, cy });
+      return true;
+    }
+
+    /** Turns or mirrors the chosen cell's texture; a cell on the face's own texture starts from a copy of it. */
+    #editCell(fn) {
+      const { face, cell } = this.gridSel;
+      const sl = this.slots[face];
+      if (!sl.cells[cell]) {
+        if (!sl.key) return;
+        sl.cells[cell] = { key: sl.key, cx: sl.cx, cy: sl.cy, rot: sl.rot, flip: sl.flip };
+      }
+      fn(sl.cells[cell]);
+      this.#updateSlotControls();
+      this.#schedule();
+    }
+
+    #gridAction(fn) {
+      const { face, cell } = this.gridSel;
+      fn(this.slots[face], cell);
+      this.#renderList();
+      this.#updateSlotControls();
+      this.#drawPicker();
+      this.#schedule();
+    }
+
+    #refreshGrid() {
+      const { face, cell } = this.gridSel;
+      const onCell = this.activeSlot === "grid";
+      for (const [k] of SLOTS) {
+        const sl = this.slots[k];
+        for (let i = 0; i < 9; i++) {
+          const t = this.gridThumbs[k + ":" + i], own = sl.cells[i];
+          t.btn.classList.toggle("own", !!own);
+          t.btn.classList.toggle("sel", onCell && face === k && cell === i);
+          this.#thumb(t.canvas, own ?? (sl.key ? sl : null), !own);
+        }
+      }
+      this.oreBtn.classList.toggle("on", this.activeSlot === "ore");
+      const c = this.slots[face].cells[cell];
+      const name = SLOTS.find(([k]) => k === face)[1];
+      this.cellLabel.textContent = `${name} · fila ${Math.floor(cell / 3) + 1}, columna ${(cell % 3) + 1}${c ? "" : " · usa la textura de la cara"}`;
+      this.cellRot.set(String(c?.rot ?? 0));
+      this.cellFlip.set(!!c?.flip);
+    }
+
+    /** A cell of a sheet drawn small (faded when it is only the face's own texture standing in). */
+    #thumb(canvas, src, faded) {
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const img = src?.key ? this.images.get(src.key) : null;
+      if (!img) return;
+      const r = this.#cellRect(img, src.cx, src.cy);
+      const tmp = new OffscreenCanvas(r.w, r.h);
+      img._thumbData ??= new ImageData(img.rgba, img.w, img.h);
+      tmp.getContext("2d").putImageData(img._thumbData, -r.x, -r.y, r.x, r.y, r.w, r.h);
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = faded ? 0.4 : 1;
+      ctx.drawImage(tmp, 0, 0, canvas.width, canvas.height);
+      ctx.globalAlpha = 1;
+    }
+
+    /** The panel for the grid mode: how the borders between the nine textures of a face blend. */
+    #gridSection() {
+      const items = [
+        h("p", { class: "note" }, "Cada cara se divide en 3 × 3 y cada cuadro lleva su textura. Los bordes entre cuadros no son rectos: se mezclan con la misma forma irregular de «Cobertura», así una textura entra en la otra sin corte. ",
+          "Solo se mueven las líneas de dentro: el contorno de la cara no cambia, y el bloque sigue encajando con sus vecinos."),
+      ];
+      if (this.o.base.mode === "color") items.push(h("p", { class: "note" }, "Con la piedra en «Colores» no hay texturas que repartir: ponla en «Texturas» (sección Piedra y mineral)."));
+      items.push(
+        this.#slider("Mezcla", "grid.blend", 0, 20, 1, "Cubitos que se aparta cada borde de su línea recta (0 = líneas rectas)"),
+        this.#choice("Forma", "grid.style", [["waves", "Ondas"], ["spikes", "Goteo"], ["blocks", "Dientes"]]),
+        this.#slider("Ancho", "grid.width", 1, 8, 1),
+        this.#slider("Densidad", "grid.density", 0, 1, 0.01),
+        this.#slider("Variación", "grid.variation", 0, 1, 0.01),
+        h("div", { class: "row" }, this.#slider("Semilla", "grid.seed", 1, 9999, 1),
+          h("button", { onclick: () => { this.o.grid.seed = 1 + Math.floor(Math.random() * 9999); this.#save(); this.#rebuildPanel(); this.#schedule(); } }, "Otra")));
+      return section({ id: "bk-grid", title: "Cuadrícula 3 × 3",
+        extra: this.#sectionReset(() => { this.o.grid = { ...E.GRID_DEFAULTS, enabled: true }; this.#save(); this.#rebuildPanel(); this.#schedule(); }) }, ...items);
     }
 
     #drawPicker() {
@@ -962,6 +1120,24 @@
         ctx.font = "bold 11px sans-serif";
         ctx.fillText(t[0], r.x * fit + 4 + n * 10, r.y * fit + 13);
       });
+      // Grid mode: the cells that have a texture of their own on this sheet, numbered 1–9, and the one a click will fill.
+      if (this.o.grid.enabled) {
+        SLOTS.forEach(([k, t, colour]) => {
+          this.slots[k].cells.forEach((c, i) => {
+            if (!c || c.key !== img.key) return;
+            const r = this.#cellRect(img, c.cx, c.cy);
+            const sel = this.activeSlot === "grid" && this.gridSel.face === k && this.gridSel.cell === i;
+            ctx.strokeStyle = sel ? "#ffffff" : colour;
+            ctx.lineWidth = sel ? 2 : 1;
+            ctx.setLineDash(sel ? [4, 3] : [2, 2]);
+            ctx.strokeRect(r.x * fit + 2.5, r.y * fit + 2.5, r.w * fit - 5, r.h * fit - 5);
+            ctx.setLineDash([]);
+            ctx.fillStyle = colour;
+            ctx.font = "bold 10px sans-serif";
+            ctx.fillText(t[0] + (i + 1), r.x * fit + 5, r.y * fit + r.h * fit - 6);
+          });
+        });
+      }
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -975,15 +1151,27 @@
     #textures() {
       const tex = {};
       const fromColors = this.o.base.mode === "color";
-      for (const [k] of SLOTS) {
+      const grid = this.o.grid.enabled && !fromColors;
+      for (const [n, [k]] of SLOTS.entries()) {
         const sl = this.slots[k];
         if (fromColors) {
           tex[k] = E.faceTexture(this.#baseImage(k), { x: 0, y: 0, w: 16, h: 16 }, sl.rot, sl.flip);
           continue;
         }
         const img = sl.key ? this.images.get(sl.key) : null;
-        if (!img) return null;
-        tex[k] = E.faceTexture(img, this.#cellRect(img, sl.cx, sl.cy), sl.rot, sl.flip);
+        const base = img ? E.faceTexture(img, this.#cellRect(img, sl.cx, sl.cy), sl.rot, sl.flip) : null;
+        // Grid mode: nine textures per face; a cell with none of its own shows the face's.
+        const cells = grid ? sl.cells.map((c) => {
+          const ci = c?.key ? this.images.get(c.key) : null;
+          return ci ? E.faceTexture(ci, this.#cellRect(ci, c.cx, c.cy), c.rot, c.flip) : null;
+        }) : null;
+        if (!cells || cells.every((c) => !c)) {
+          if (!base) return null;
+          tex[k] = base;
+          continue;
+        }
+        if (!base && cells.some((c) => !c)) return null;
+        tex[k] = E.gridTexture(cells, base, this.o.grid, this.o.res, n + 1);
       }
       const ore = this.slots.ore, oreImg = ore.key ? this.images.get(ore.key) : null;
       if (oreImg) tex.ore = E.faceTexture(oreImg, this.#cellRect(oreImg, ore.cx, ore.cy), ore.rot, ore.flip);
@@ -1435,169 +1623,6 @@
       this.studio.toast("Atlas: " + items.length + " variantes. Haz clic en una celda.", { kind: "ok" });
       this.studio.activate("atlas");
     }
-
-
-
-
-
-    // ── Terrain Set (Godot) ─────────────────────────────────────────────────
-
-    /** Renders the current piece once and returns the color ImageData-like result. */
-    async #renderBaseTile() {
-      const tex = this.#textures();
-      if (!tex) {
-        this.studio.toast("Asigna al menos una textura (Arriba / Izquierda / Derecha).", { kind: "warn" });
-        return null;
-      }
-      this.variantList = this.#variants();
-      const piece = this.#previewPiece() || (this.variantList[0] && { ...this.variantList[0] });
-      if (!piece) {
-        this.studio.toast("No hay pieza que renderizar. Usa forma Cubo.", { kind: "warn" });
-        return null;
-      }
-      try {
-        return this.#renderPiece(tex, piece);
-      } catch (err) {
-        this.studio.toast("Error al renderizar: " + err.message, { kind: "bad" });
-        return null;
-      }
-    }
-
-    /** Download only the single base tile (ready for Godot Terrain Set). */
-    async #downloadTerrainSingle() {
-      const res = await this.#renderBaseTile();
-      if (!res) return;
-      const S = res.size;
-      const k = this.exportScale || 1;
-      const w = S * k, h = S * k;
-      const rgba = new Uint8ClampedArray(w * h * 4);
-      // Nearest-neighbor upscale
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const sx = (x / k) | 0, sy = (y / k) | 0;
-          const si = (sy * S + sx) * 4, di = (y * w + x) * 4;
-          rgba[di] = res.color[si]; rgba[di+1] = res.color[si+1];
-          rgba[di+2] = res.color[si+2]; rgba[di+3] = res.color[si+3];
-        }
-      }
-      const name = (this.#baseName() || "terrain") + "_tile" + (k > 1 ? "@" + k + "x" : "") + ".png";
-      downloadBlob(await encodePng(w, h, rgba), name);
-      this.studio.toast("Tile base descargado: " + name, { kind: "ok" });
-    }
-
-    /**
-     * Generate a Terrain Set tilesheet.
-     * Layouts:
-     *  - connected: staggered isometric pattern similar to the example image
-     *  - grid4: simple 4x4 grid of the same tile
-     *  - single: just one tile
-     * Uses current top/left/right textures → supports grass+dirt mixtures.
-     */
-    async #generateTerrainSet() {
-      const res = await this.#renderBaseTile();
-      if (!res) return;
-
-      const layout = this.terrainLayout?.get?.() ?? this.terrainLayout?.value ?? "connected";
-      const cols = Math.max(2, Number(this.terrainCols?.get?.() ?? this.terrainCols?.value ?? 6) || 6);
-      const S = res.size;
-      const k = this.exportScale || 1;
-      const tileW = S * k, tileH = S * k;
-
-      // Upscale source tile once
-      const src = new Uint8ClampedArray(tileW * tileH * 4);
-      for (let y = 0; y < tileH; y++) {
-        for (let x = 0; x < tileW; x++) {
-          const sx = (x / k) | 0, sy = (y / k) | 0;
-          const si = (sy * S + sx) * 4, di = (y * tileW + x) * 4;
-          src[di] = res.color[si]; src[di+1] = res.color[si+1];
-          src[di+2] = res.color[si+2]; src[di+3] = res.color[si+3];
-        }
-      }
-
-      let positions = []; // {x, y} top-left of each tile in the sheet
-      let sheetW = 0, sheetH = 0;
-
-      if (layout === "single") {
-        positions = [{ x: 0, y: 0 }];
-        sheetW = tileW;
-        sheetH = tileH;
-      } else if (layout === "grid4") {
-        const n = 4;
-        sheetW = n * tileW;
-        sheetH = n * tileH;
-        for (let row = 0; row < n; row++)
-          for (let col = 0; col < n; col++)
-            positions.push({ x: col * tileW, y: row * tileH });
-      } else {
-        // "connected" – staggered isometric-style pattern (like the user's example)
-        // Rows of tiles, each row offset by half tile width, fewer tiles on upper rows
-        const rows = Math.max(3, Math.ceil(cols * 0.75));
-        const maxInRow = cols;
-        // Approximate layout: diamond / stepped
-        const stepX = Math.floor(tileW * 0.52);
-        const stepY = Math.floor(tileH * 0.38);
-        let minX = 0, maxX = 0, minY = 0, maxY = 0;
-        for (let r = 0; r < rows; r++) {
-          const count = Math.max(2, maxInRow - Math.abs(r - (rows / 2 | 0)));
-          const startX = -((count - 1) * stepX) / 2;
-          for (let c = 0; c < count; c++) {
-            const x = Math.round(startX + c * stepX);
-            const y = r * stepY;
-            positions.push({ x, y });
-            minX = Math.min(minX, x);
-            maxX = Math.max(maxX, x + tileW);
-            minY = Math.min(minY, y);
-            maxY = Math.max(maxY, y + tileH);
-          }
-        }
-        // Normalize to positive coords + small padding
-        const pad = 4;
-        for (const p of positions) {
-          p.x = p.x - minX + pad;
-          p.y = p.y - minY + pad;
-        }
-        sheetW = (maxX - minX) + pad * 2;
-        sheetH = (maxY - minY) + pad * 2;
-      }
-
-      // Composite
-      const rgba = new Uint8ClampedArray(sheetW * sheetH * 4); // transparent black
-      const blit = (dx, dy) => {
-        for (let y = 0; y < tileH; y++) {
-          const sy = y;
-          const ty = dy + y;
-          if (ty < 0 || ty >= sheetH) continue;
-          for (let x = 0; x < tileW; x++) {
-            const sx = x;
-            const tx = dx + x;
-            if (tx < 0 || tx >= sheetW) continue;
-            const si = (sy * tileW + sx) * 4;
-            const a = src[si + 3];
-            if (a === 0) continue;
-            const di = (ty * sheetW + tx) * 4;
-            // Simple over
-            if (a === 255 || rgba[di + 3] === 0) {
-              rgba[di] = src[si]; rgba[di+1] = src[si+1]; rgba[di+2] = src[si+2]; rgba[di+3] = a;
-            } else {
-              const oa = rgba[di + 3] / 255, na = a / 255;
-              const outA = na + oa * (1 - na);
-              rgba[di]     = Math.round((src[si]     * na + rgba[di]     * oa * (1 - na)) / outA);
-              rgba[di + 1] = Math.round((src[si + 1] * na + rgba[di + 1] * oa * (1 - na)) / outA);
-              rgba[di + 2] = Math.round((src[si + 2] * na + rgba[di + 2] * oa * (1 - na)) / outA);
-              rgba[di + 3] = Math.round(outA * 255);
-            }
-          }
-        }
-      };
-
-      for (const p of positions) blit(p.x, p.y);
-
-      const name = (this.#baseName() || "terrain") + "_terrainset_" + layout + (k > 1 ? "@" + k + "x" : "") + ".png";
-      downloadBlob(await encodePng(sheetW, sheetH, rgba), name);
-      this.studio.toast(`Terrain Set generado (${positions.length} tiles, ${layout}). Importa en Godot → TileSet → Terrain.`, { kind: "ok" });
-      this.studio.setStatus(`Terrain Set: ${sheetW}×${sheetH} px · ${positions.length} instancias`, "ok");
-    }
-
 
         async #copySnippet(quiet = false) {
       if (!this.snippetEl.value) { if (!quiet) this.studio.toast("Guarda las variantes primero.", { kind: "warn" }); return; }

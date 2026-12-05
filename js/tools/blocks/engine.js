@@ -153,6 +153,21 @@
     seed: 11,
   };
 
+  // Grid: every visible face is split 3 × 3 and each of the nine cells can carry its own texture (cell textures are laid
+  // over the whole face, so a cell shows its window of it at the face's own scale). The borders between cells are not
+  // straight: they wander along the same ragged profiles as the edge masks and the cover, so neighbouring textures
+  // blend into each other the way the top texture runs down a side. Only the lines between cells wander; the outer
+  // edges of the face stay put, so a tile still joins its neighbours.
+  const GRID_DEFAULTS = {
+    enabled: false,             // false: one texture per face (normal mode); true: one per cell (grid mode)
+    blend: 4,                   // voxels a border wanders from its straight line, in total (0 = straight lines)
+    style: "waves",             // "waves", "spikes" or "blocks", as the edge masks
+    width: 3,
+    density: 0.85,
+    variation: 0.6,
+    seed: 31,
+  };
+
   // Ore: mineral in the stone, decided by the voxel's place in the piece (not the face), so a speck or a vein carries
   // on round an edge and into the procedural tongues. "pattern" draws it from noise, filled with its colours or with the
   // mineral texture; "overlay" lays the mineral texture over the stone where that texture is opaque (Minecraft-style).
@@ -180,6 +195,7 @@
     blockHeight: BLOCK_HEIGHT,
     mask: MASK_DEFAULTS,
     cover: COVER_DEFAULTS,
+    grid: GRID_DEFAULTS,
     autoFit: true,              // shorten tongues and hairs that would leave the sprite
     texMode: "auto",            // "follow": textures turn with the piece; "world": top texture always on top; "auto"
     uvMode: "world",            // "world": a slab shows half the side texture; "fit": the texture is squeezed onto it
@@ -207,6 +223,7 @@
     o.mask = { ...MASK_DEFAULTS, ...(opts.mask || {}) };
     o.mask.zones = { ...MASK_DEFAULTS.zones, ...(opts.mask?.zones || {}) };
     o.cover = { ...COVER_DEFAULTS, ...(opts.cover || {}) };
+    o.grid = { ...GRID_DEFAULTS, ...(opts.grid || {}) };
     o.hair = { ...HAIR_DEFAULTS, ...(opts.hair || {}) };
     o.hair.edges = { ...HAIR_DEFAULTS.edges, ...(opts.hair?.edges || {}) };
     o.ore = { ...ORE_DEFAULTS, ...(opts.ore || {}) };
@@ -302,6 +319,39 @@
     if (hash(zone, line, group, m.seed) >= m.density) return 0;
     const k = 1 - m.variation * hash(zone, line, group, m.seed + 911);
     return Math.max(1, Math.round(L * k));
+  }
+
+  // ── Grid textures ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * A face made of nine textures. cells: 9 faceTexture() results in reading order (row 0 = top of the face, column 0 =
+   * its left as seen from outside); a null cell shows `base`, the face's own texture. It answers color(u, v) like any
+   * faceTexture, so the renderer, the edge masks, the cover and the hairs all read it without knowing. The borders
+   * between cells are displaced with profile(), voxel by voxel, so they wander like the cover's ragged line.
+   * res: voxels per block edge (the borders snap to them); face: 1..3, so the three faces do not wander alike.
+   */
+  function gridTexture(cells, base, g, res, face = 1) {
+    const R = Math.max(3, Math.round(res) || 32);
+    const L = Math.max(0, Math.min(Math.round(g.blend), Math.floor(R / 3)));
+    const m = { length: L, style: g.style, width: g.width, density: g.density, variation: g.variation, seed: g.seed };
+    const tex = Array.from({ length: 9 }, (_, i) => cells?.[i] || base);
+    // Signed wander of border b (1 or 2) of one axis at voxel t along it: the profile, centred on the straight line.
+    const wander = (zone, line, t) => (L ? profile(m, zone, line, t) - L / 2 : 0);
+    const cellAt = (u, v) => {
+      // Voxel units, at the middle of the voxel: the borders follow the voxel grid, so they read as pixel art.
+      const ui = Math.min(R - 1, Math.max(0, Math.floor(u * R))), vi = Math.min(R - 1, Math.max(0, Math.floor(v * R)));
+      const x = ui + 0.5, y = R - (vi + 0.5);   // y counts down from the top of the face
+      let col = 0, row = 0;
+      for (let b = 1; b < 3; b++) {
+        if (x >= (b * R) / 3 + wander(50 + b, face * 100 + 1, vi)) col = b;
+        if (y >= (b * R) / 3 + wander(60 + b, face * 100 + 2, ui)) row = b;
+      }
+      return row * 3 + col;
+    };
+    return {
+      cells: tex, cellAt, w: 16, h: 16,
+      color(u, v) { return tex[cellAt(u, v)].color(u, v); },
+    };
   }
 
   // ── Voxels ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -972,5 +1022,5 @@
     return out;
   }
 
-  Aura.blockEngine = { ORE_DEFAULTS, BASE_DEFAULTS, oreAt, DEFAULTS, HAIR_DEFAULTS, MASK_DEFAULTS, COVER_DEFAULTS, BLOCK_HEIGHT, FACE, CUBE, faceTexture, render, project, upscale, merge, spinMatrix };
+  Aura.blockEngine = { ORE_DEFAULTS, BASE_DEFAULTS, oreAt, DEFAULTS, HAIR_DEFAULTS, MASK_DEFAULTS, COVER_DEFAULTS, GRID_DEFAULTS, BLOCK_HEIGHT, FACE, CUBE, faceTexture, gridTexture, render, project, upscale, merge, spinMatrix };
 })(typeof window !== "undefined" ? (window.Aura ??= {}) : (globalThis.Aura ??= {}));

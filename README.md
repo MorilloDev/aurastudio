@@ -40,6 +40,20 @@ que el navegador avisaba al cerrar. Ahora una barra bajo la cabecera dice qué t
   escala, giro y espejo. Rampas, cilindros y esferas conservan sus superficies lisas al sumarse.
 - **Pasar a cajas editables**: convierte todo en la forma «Personalizada» para retocar las cajas a mano.
 
+**Crear · Bloque · Cuadrícula 3×3.** Dos modos de texturas (selector «Texturas», arriba a la izquierda):
+- **Normal**: una textura por cara (Arriba / Izquierda / Derecha), como siempre.
+- **Cuadrícula 3×3**: cada cara se divide en nueve cuadros y cada cuadro puede llevar una textura distinta. Se elige el
+  cuadro en los tres selectores 3×3 (uno por cara, con la miniatura de lo que lleva) y se hace clic en una celda de la
+  hoja o en una textura suelta. Un cuadro sin textura propia usa la de su cara (se ve tenue en el selector). Cada cuadro
+  tiene su giro y su espejo, y «Quitar», «Llenar cara» y «Limpiar cara» ahorran clics. Las celdas con textura propia
+  aparecen numeradas 1–9 sobre la hoja.
+- **Mezcla**: los bordes entre cuadros no son rectos. Siguen la misma forma irregular de «Cobertura» (Ondas / Goteo /
+  Dientes, con Mezcla, Ancho, Densidad, Variación y Semilla), así una textura entra en la otra sin corte. Solo se
+  mueven las líneas de dentro de la cara: el contorno no cambia, y el bloque sigue encajando con sus vecinos. Los
+  bordes procedurales, la cobertura y los pelitos leen las mismas texturas por cuadro, así que también se mezclan.
+- Las texturas de los cuadros se colocan a escala de la cara entera (cada cuadro enseña su trozo de la textura), no
+  encogidas dentro del cuadro, para que el grano de todas siga teniendo el mismo tamaño.
+
 **Crear · Planta.** Cultivos con etapas: trigo, zanahoria, patata, maíz, calabaza, **tomatera** (mata tumbada, sin
 tutor: flores, frutos verdes y maduros en el suelo) y **arroz** (plántula, macolla, espiga y grano dorado; variedad
 «En arrozal» con agua). Las hojas, bayas y cactus se hacen como bloques.
