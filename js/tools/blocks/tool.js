@@ -595,7 +595,7 @@
       const def = Sh.SHAPES[this.piece.shape] ?? Sh.SHAPES.cube;
 
       // Shape: which piece and its sizes.
-      // Cuarenta formas no caben en un desplegable: se busca por nombre y se eligen en rejilla, agrupadas.
+      // Las formas no caben en un desplegable: se busca por nombre y se eligen en rejilla, agrupadas.
       const SHAPE_GROUP = {
         cube: "Básicas", slab: "Básicas", layer: "Básicas", small: "Básicas", quarter: "Básicas", corner: "Básicas",
         stair: "Escaleras y rampas",
