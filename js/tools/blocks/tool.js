@@ -761,6 +761,30 @@
         label: { color: "Color", normal: "Normales", depth: "Profundidad", ao: "AO", gray: "Grises" }[k],
         value: k === "color" || k === "normal",
       }));
+      // ── Terrain Set (Godot) ────────────────────────────────────────────────
+      // Genera un tilesheet listo para TileMapLayer + Terrain Set.
+      // Usa las texturas actuales de top/left/right (soporta grass+dirt, etc.).
+      this.terrainLayout = select({
+        label: "Layout",
+        value: "connected",
+        options: [
+          ["connected", "Patrón conectado (ejemplo)"],
+          ["grid4", "Cuadrícula 4×4"],
+          ["single", "Solo 1 tile"],
+        ],
+      });
+      this.terrainCols = select({
+        label: "Columnas",
+        value: "6",
+        options: [["4", "4"], ["5", "5"], ["6", "6"], ["8", "8"]],
+      });
+      const terrain = section({ id: "bk-terrain", title: "Terrain Set (Godot)" },
+        h("p", { class: "note" }, "Genera un tilesheet con el bloque actual (texturas top/left/right). Ideal para importar en Godot 4 como Terrain Set del TileMapLayer. Soporta combinaciones grass+dirt, grass+camino, etc."),
+        this.terrainLayout.el,
+        this.terrainCols.el,
+        h("button", { class: "primary", onclick: () => this.#generateTerrainSet() }, "Generar y descargar Terrain Set"),
+        h("button", { onclick: () => this.#downloadTerrainSingle() }, "Descargar solo el tile base"));
+
       const output = section({ id: "bk-out", title: "Vista previa" },
         this.sizeSel.el,
         h("div", { class: "bk-maps" }, this.mapChecks.map((c) => c.el)),
@@ -774,7 +798,7 @@
       this.tintUi = TP.tintSection({ id: "bk-tint", state: this.tint, biomes: this.biomes,
         onChange: () => { this.#save(); this.#schedule(); } });
       this.panelScroll = h("div", { class: "scroll" }, shape.el, this.#extrasSection().el, this.#holesSection().el,
-        stone.el, variants.el, maskSection.el, cover.el, hair.el, light.el, pixel.el, this.tintUi.el, output.el);
+        stone.el, variants.el, maskSection.el, cover.el, hair.el, light.el, pixel.el, this.tintUi.el, terrain.el, output.el);
       for (const sec of [maskSection, cover, hair, light, pixel]) sec.el.classList.add("adv");
       const detail = h("span");
       this.panel = h("div", { class: "bk-panel" },
@@ -1415,7 +1439,167 @@
 
 
 
-    async #copySnippet(quiet = false) {
+
+    // ── Terrain Set (Godot) ─────────────────────────────────────────────────
+
+    /** Renders the current piece once and returns the color ImageData-like result. */
+    async #renderBaseTile() {
+      const tex = this.#textures();
+      if (!tex) {
+        this.studio.toast("Asigna al menos una textura (Arriba / Izquierda / Derecha).", { kind: "warn" });
+        return null;
+      }
+      this.variantList = this.#variants();
+      const piece = this.#previewPiece() || (this.variantList[0] && { ...this.variantList[0] });
+      if (!piece) {
+        this.studio.toast("No hay pieza que renderizar. Usa forma Cubo.", { kind: "warn" });
+        return null;
+      }
+      try {
+        return this.#renderPiece(tex, piece);
+      } catch (err) {
+        this.studio.toast("Error al renderizar: " + err.message, { kind: "bad" });
+        return null;
+      }
+    }
+
+    /** Download only the single base tile (ready for Godot Terrain Set). */
+    async #downloadTerrainSingle() {
+      const res = await this.#renderBaseTile();
+      if (!res) return;
+      const S = res.size;
+      const k = this.exportScale || 1;
+      const w = S * k, h = S * k;
+      const rgba = new Uint8ClampedArray(w * h * 4);
+      // Nearest-neighbor upscale
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const sx = (x / k) | 0, sy = (y / k) | 0;
+          const si = (sy * S + sx) * 4, di = (y * w + x) * 4;
+          rgba[di] = res.color[si]; rgba[di+1] = res.color[si+1];
+          rgba[di+2] = res.color[si+2]; rgba[di+3] = res.color[si+3];
+        }
+      }
+      const name = (this.#baseName() || "terrain") + "_tile" + (k > 1 ? "@" + k + "x" : "") + ".png";
+      downloadBlob(await encodePng(w, h, rgba), name);
+      this.studio.toast("Tile base descargado: " + name, { kind: "ok" });
+    }
+
+    /**
+     * Generate a Terrain Set tilesheet.
+     * Layouts:
+     *  - connected: staggered isometric pattern similar to the example image
+     *  - grid4: simple 4x4 grid of the same tile
+     *  - single: just one tile
+     * Uses current top/left/right textures → supports grass+dirt mixtures.
+     */
+    async #generateTerrainSet() {
+      const res = await this.#renderBaseTile();
+      if (!res) return;
+
+      const layout = this.terrainLayout?.get?.() ?? this.terrainLayout?.value ?? "connected";
+      const cols = Math.max(2, Number(this.terrainCols?.get?.() ?? this.terrainCols?.value ?? 6) || 6);
+      const S = res.size;
+      const k = this.exportScale || 1;
+      const tileW = S * k, tileH = S * k;
+
+      // Upscale source tile once
+      const src = new Uint8ClampedArray(tileW * tileH * 4);
+      for (let y = 0; y < tileH; y++) {
+        for (let x = 0; x < tileW; x++) {
+          const sx = (x / k) | 0, sy = (y / k) | 0;
+          const si = (sy * S + sx) * 4, di = (y * tileW + x) * 4;
+          src[di] = res.color[si]; src[di+1] = res.color[si+1];
+          src[di+2] = res.color[si+2]; src[di+3] = res.color[si+3];
+        }
+      }
+
+      let positions = []; // {x, y} top-left of each tile in the sheet
+      let sheetW = 0, sheetH = 0;
+
+      if (layout === "single") {
+        positions = [{ x: 0, y: 0 }];
+        sheetW = tileW;
+        sheetH = tileH;
+      } else if (layout === "grid4") {
+        const n = 4;
+        sheetW = n * tileW;
+        sheetH = n * tileH;
+        for (let row = 0; row < n; row++)
+          for (let col = 0; col < n; col++)
+            positions.push({ x: col * tileW, y: row * tileH });
+      } else {
+        // "connected" – staggered isometric-style pattern (like the user's example)
+        // Rows of tiles, each row offset by half tile width, fewer tiles on upper rows
+        const rows = Math.max(3, Math.ceil(cols * 0.75));
+        const maxInRow = cols;
+        // Approximate layout: diamond / stepped
+        const stepX = Math.floor(tileW * 0.52);
+        const stepY = Math.floor(tileH * 0.38);
+        let minX = 0, maxX = 0, minY = 0, maxY = 0;
+        for (let r = 0; r < rows; r++) {
+          const count = Math.max(2, maxInRow - Math.abs(r - (rows / 2 | 0)));
+          const startX = -((count - 1) * stepX) / 2;
+          for (let c = 0; c < count; c++) {
+            const x = Math.round(startX + c * stepX);
+            const y = r * stepY;
+            positions.push({ x, y });
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x + tileW);
+            minY = Math.min(minY, y);
+            maxY = Math.max(maxY, y + tileH);
+          }
+        }
+        // Normalize to positive coords + small padding
+        const pad = 4;
+        for (const p of positions) {
+          p.x = p.x - minX + pad;
+          p.y = p.y - minY + pad;
+        }
+        sheetW = (maxX - minX) + pad * 2;
+        sheetH = (maxY - minY) + pad * 2;
+      }
+
+      // Composite
+      const rgba = new Uint8ClampedArray(sheetW * sheetH * 4); // transparent black
+      const blit = (dx, dy) => {
+        for (let y = 0; y < tileH; y++) {
+          const sy = y;
+          const ty = dy + y;
+          if (ty < 0 || ty >= sheetH) continue;
+          for (let x = 0; x < tileW; x++) {
+            const sx = x;
+            const tx = dx + x;
+            if (tx < 0 || tx >= sheetW) continue;
+            const si = (sy * tileW + sx) * 4;
+            const a = src[si + 3];
+            if (a === 0) continue;
+            const di = (ty * sheetW + tx) * 4;
+            // Simple over
+            if (a === 255 || rgba[di + 3] === 0) {
+              rgba[di] = src[si]; rgba[di+1] = src[si+1]; rgba[di+2] = src[si+2]; rgba[di+3] = a;
+            } else {
+              const oa = rgba[di + 3] / 255, na = a / 255;
+              const outA = na + oa * (1 - na);
+              rgba[di]     = Math.round((src[si]     * na + rgba[di]     * oa * (1 - na)) / outA);
+              rgba[di + 1] = Math.round((src[si + 1] * na + rgba[di + 1] * oa * (1 - na)) / outA);
+              rgba[di + 2] = Math.round((src[si + 2] * na + rgba[di + 2] * oa * (1 - na)) / outA);
+              rgba[di + 3] = Math.round(outA * 255);
+            }
+          }
+        }
+      };
+
+      for (const p of positions) blit(p.x, p.y);
+
+      const name = (this.#baseName() || "terrain") + "_terrainset_" + layout + (k > 1 ? "@" + k + "x" : "") + ".png";
+      downloadBlob(await encodePng(sheetW, sheetH, rgba), name);
+      this.studio.toast(`Terrain Set generado (${positions.length} tiles, ${layout}). Importa en Godot → TileSet → Terrain.`, { kind: "ok" });
+      this.studio.setStatus(`Terrain Set: ${sheetW}×${sheetH} px · ${positions.length} instancias`, "ok");
+    }
+
+
+        async #copySnippet(quiet = false) {
       if (!this.snippetEl.value) { if (!quiet) this.studio.toast("Guarda las variantes primero.", { kind: "warn" }); return; }
       try {
         await navigator.clipboard.writeText(this.snippetEl.value);
