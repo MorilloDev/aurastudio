@@ -223,3 +223,12 @@
 .bk-gact { gap: 4px; }
 .bk-gact button { flex: 1; padding: 0 4px; }
 .bk-gridbox .row .field { margin: 0; flex: 1; }
+
+/* grid mode: the sheet picker keeps its room; the lower part of the left column scrolls instead of squashing it */
+.bk.grid-on .bk-items { flex: 0 0 84px; min-height: 60px; }
+.bk.grid-on .bk-pick { overflow-y: auto; overflow-x: hidden; flex: 1 1 0; }
+.bk.grid-on .bk-picker-wrap { flex: 0 0 auto; min-height: 200px; max-height: none; overflow: auto; }
+.bk-gridbox .field { margin: 0; }
+.bk-gridbox .seg { align-self: stretch; }
+.bk-gridbox .seg button { flex: 1; padding: 0 2px; font-size: 11px; }
+.bk-gridbox .row { flex-wrap: wrap; }

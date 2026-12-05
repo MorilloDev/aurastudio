@@ -152,6 +152,7 @@
     slots = emptySlots();
     activeSlot = "all";            // "all" | "top" | "left" | "right" | "ore" (normal mode); "grid" | "ore" (grid mode)
     gridSel = { face: "top", cell: 4 };   // the cell a click on the sheet fills in grid mode
+    gridScope = "face";            // what a click on the sheet fills in grid mode: "cell" | "face" (3 × 3) | "all" (three faces)
     view = "color";
     result = null;
     variantList = [];
@@ -947,6 +948,7 @@
       if (!grid && this.activeSlot === "grid") this.activeSlot = "all";
       this.modeSeg.set(grid ? "grid" : "normal");
       this.slotSeg.set(this.activeSlot === "grid" ? "all" : this.activeSlot);
+      this.root?.classList.toggle("grid-on", grid);
       this.slotSeg.el.style.display = grid ? "none" : "";
       this.gridBox.style.display = grid ? "" : "none";
       this.#updateSlotControls();
@@ -957,7 +959,7 @@
       const faces = SLOTS.map(([k, t, c]) => {
         const cells = [];
         for (let i = 0; i < 9; i++) {
-          const canvas = h("canvas", { width: 24, height: 24 });
+          const canvas = h("canvas", { width: 32, height: 32 });
           const btn = h("button", { class: "bk-gcell", title: `${t} · fila ${Math.floor(i / 3) + 1}, columna ${(i % 3) + 1}`,
             onclick: () => this.#selectCell(k, i) }, canvas);
           this.gridThumbs[k + ":" + i] = { btn, canvas };
@@ -974,8 +976,13 @@
       this.cellFlip = checkbox({ label: "Espejo", value: false, title: "Espejo de la textura de este cuadro",
         onChange: (v) => this.#editCell((c) => { c.flip = v; }) });
       const act = (label, title, fn) => h("button", { title, onclick: fn }, label);
+      this.scopeSeg = segmented({ label: "Al elegir textura", value: this.gridScope,
+        options: [["cell", "Un cuadro", "Solo el cuadro elegido: pone su trozo de la textura"],
+          ["face", "Cara 3×3", "La textura se divide en 3×3 y cada trozo va a su cuadro de la cara elegida"],
+          ["all", "3 caras", "Lo mismo en las tres caras a la vez"]],
+        onChange: (v) => { this.gridScope = v; } });
       return h("div", { class: "bk-gridbox" },
-        h("p", { class: "note" }, "Elige un cuadro y haz clic en una celda de la hoja. Los cuadros sin textura propia usan la de su cara (en tenue)."),
+        h("div", { class: "field" }, h("label", null, "Al elegir textura"), this.scopeSeg.el),
         h("div", { class: "bk-gfaces" }, ...faces),
         h("div", { class: "row" }, this.oreBtn, h("span", { class: "grow" })),
         this.cellLabel,
@@ -996,15 +1003,25 @@
       this.#drawPicker();
     }
 
-    /** A click on the sheet in grid mode fills the chosen cell (true); the mineral and normal mode go the usual way. */
+    /**
+     * A click on the sheet in grid mode (true; the mineral and normal mode go the usual way). The texture is divided 3 × 3:
+     * cell (row, column) of a face shows the (row, column) ninth of it, so the pieces meet exactly where the face's cells
+     * do. «Cara 3×3» and «3 caras» fill all nine cells at once; «Un cuadro» only the chosen one, which shows its own
+     * ninth of the texture (a later click on another cell can bring in a different texture).
+     */
     #assignGrid(key, cx, cy) {
       if (!this.o.grid.enabled || this.activeSlot === "ore") return false;
-      const { face, cell } = this.gridSel;
-      const sl = this.slots[face];
-      const prev = sl.cells[cell];
-      sl.cells[cell] = { key, cx, cy, rot: prev?.rot ?? 0, flip: prev?.flip ?? false };
-      // The face's own texture is what the empty cells show; a face with none yet takes this one.
-      if (!sl.key) Object.assign(sl, { key, cx, cy });
+      const faces = this.gridScope === "all" ? SLOTS.map(([k]) => k) : [this.gridSel.face];
+      for (const face of faces) {
+        const sl = this.slots[face];
+        const cells = this.gridScope === "cell" ? [this.gridSel.cell] : [0, 1, 2, 3, 4, 5, 6, 7, 8];
+        for (const i of cells) {
+          const prev = sl.cells[i];
+          sl.cells[i] = { key, cx, cy, rot: prev?.rot ?? 0, flip: prev?.flip ?? false };
+        }
+        // The face's own texture is what empty cells show; a face with none yet takes this one.
+        if (!sl.key) Object.assign(sl, { key, cx, cy });
+      }
       return true;
     }
 
@@ -1039,7 +1056,7 @@
           const t = this.gridThumbs[k + ":" + i], own = sl.cells[i];
           t.btn.classList.toggle("own", !!own);
           t.btn.classList.toggle("sel", onCell && face === k && cell === i);
-          this.#thumb(t.canvas, own ?? (sl.key ? sl : null), !own);
+          this.#thumb(t.canvas, own ?? (sl.key ? sl : null), !own, i);
         }
       }
       this.oreBtn.classList.toggle("on", this.activeSlot === "ore");
@@ -1050,26 +1067,32 @@
       this.cellFlip.set(!!c?.flip);
     }
 
-    /** A cell of a sheet drawn small (faded when it is only the face's own texture standing in). */
-    #thumb(canvas, src, faded) {
-      const ctx = canvas.getContext("2d");
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    /** What cell `cell` (0–8) of a face shows: its ninth of the texture, turned and mirrored like the render does; faded when
+     *  it is only the face's own texture standing in. */
+    #thumb(canvas, src, faded, cell) {
+      const W = canvas.width, H = canvas.height, ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, W, H);
       const img = src?.key ? this.images.get(src.key) : null;
       if (!img) return;
       const r = this.#cellRect(img, src.cx, src.cy);
-      const tmp = new OffscreenCanvas(r.w, r.h);
-      img._thumbData ??= new ImageData(img.rgba, img.w, img.h);
-      tmp.getContext("2d").putImageData(img._thumbData, -r.x, -r.y, r.x, r.y, r.w, r.h);
-      ctx.imageSmoothingEnabled = false;
-      ctx.globalAlpha = faded ? 0.4 : 1;
-      ctx.drawImage(tmp, 0, 0, canvas.width, canvas.height);
-      ctx.globalAlpha = 1;
+      const row = Math.floor(cell / 3), col = cell % 3, turns = ((src.rot || 0) / 90) & 3;
+      const out = new Uint8ClampedArray(W * H * 4);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const u = (col + (x + 0.5) / W) / 3, v = 1 - (row + (y + 0.5) / H) / 3;
+        let a = src.flip ? 1 - u : u, b = v;
+        for (let n = 0; n < turns; n++) [a, b] = [b, 1 - a];
+        const tx = Math.min(r.w - 1, Math.max(0, Math.floor(a * r.w))), ty = Math.min(r.h - 1, Math.max(0, Math.floor((1 - b) * r.h)));
+        const si = ((r.y + ty) * img.w + r.x + tx) * 4, di = (y * W + x) * 4;
+        out[di] = img.rgba[si]; out[di + 1] = img.rgba[si + 1]; out[di + 2] = img.rgba[si + 2];
+        out[di + 3] = img.rgba[si + 3] * (faded ? 0.4 : 1);
+      }
+      ctx.putImageData(new ImageData(out, W, H), 0, 0);
     }
 
     /** The panel for the grid mode: how the borders between the nine textures of a face blend. */
     #gridSection() {
       const items = [
-        h("p", { class: "note" }, "Cada cara se divide en 3 × 3 y cada cuadro lleva su textura. Los bordes entre cuadros no son rectos: se mezclan con la misma forma irregular de «Cobertura», así una textura entra en la otra sin corte. ",
+        h("p", { class: "note" }, "Cada cara se divide en 3 × 3. Una textura elegida se divide también en 3 × 3 y cada trozo va a su cuadro, en su posición; cada cuadro puede llevar otra textura distinta. Los bordes entre cuadros no son rectos: se mezclan con la misma forma irregular de «Cobertura», así una textura entra en la otra sin corte. ",
           "Solo se mueven las líneas de dentro: el contorno de la cara no cambia, y el bloque sigue encajando con sus vecinos."),
       ];
       if (this.o.base.mode === "color") items.push(h("p", { class: "note" }, "Con la piedra en «Colores» no hay texturas que repartir: ponla en «Texturas» (sección Piedra y mineral)."));
@@ -1137,6 +1160,22 @@
             ctx.fillText(t[0] + (i + 1), r.x * fit + 5, r.y * fit + r.h * fit - 6);
           });
         });
+        // The chosen cell's texture divided in thirds: the nine pieces that go to the nine cells of a face.
+        if (this.activeSlot === "grid") {
+          const sl = this.slots[this.gridSel.face], c = sl.cells[this.gridSel.cell] ?? sl;
+          if (c.key === img.key) {
+            const r = this.#cellRect(img, c.cx, c.cy);
+            ctx.strokeStyle = "rgba(255,255,255,.7)";
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 3]);
+            for (let n = 1; n < 3; n++) {
+              const x = (r.x + (r.w * n) / 3) * fit + 0.5, y = (r.y + (r.h * n) / 3) * fit + 0.5;
+              ctx.beginPath(); ctx.moveTo(x, r.y * fit); ctx.lineTo(x, (r.y + r.h) * fit); ctx.stroke();
+              ctx.beginPath(); ctx.moveTo(r.x * fit, y); ctx.lineTo((r.x + r.w) * fit, y); ctx.stroke();
+            }
+            ctx.setLineDash([]);
+          }
+        }
       }
     }
 

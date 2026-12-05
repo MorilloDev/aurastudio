@@ -43,8 +43,11 @@ que el navegador avisaba al cerrar. Ahora una barra bajo la cabecera dice qué t
 **Crear · Bloque · Cuadrícula 3×3.** Dos modos de texturas (selector «Texturas», arriba a la izquierda):
 - **Normal**: una textura por cara (Arriba / Izquierda / Derecha), como siempre.
 - **Cuadrícula 3×3**: cada cara se divide en nueve cuadros y cada cuadro puede llevar una textura distinta. Se elige el
-  cuadro en los tres selectores 3×3 (uno por cara, con la miniatura de lo que lleva) y se hace clic en una celda de la
-  hoja o en una textura suelta. Un cuadro sin textura propia usa la de su cara (se ve tenue en el selector). Cada cuadro
+  cuadro en los tres selectores 3×3 (uno por cara, con la miniatura de su trozo) y se hace clic en una celda de la
+  hoja o en una textura suelta. **La textura elegida se divide en 3×3** (líneas de puntos sobre la hoja) y cada trozo va
+  al cuadro que ocupa su posición, así los trozos encajan justo donde se juntan los cuadros. «Al elegir textura» decide
+  si el clic rellena un cuadro, la cara entera (3×3) o las tres caras. Un cuadro sin textura propia usa la de su cara
+  (se ve tenue en el selector). Cada cuadro
   tiene su giro y su espejo, y «Quitar», «Llenar cara» y «Limpiar cara» ahorran clics. Las celdas con textura propia
   aparecen numeradas 1–9 sobre la hoja.
 - **Mezcla**: los bordes entre cuadros no son rectos. Siguen la misma forma irregular de «Cobertura» (Ondas / Goteo /
