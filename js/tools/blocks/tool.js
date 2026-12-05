@@ -24,10 +24,16 @@
   const MAPS = [["color", ""], ["normal", "_n"], ["depth", "_depth"], ["ao", "_ao"], ["gray", "_gray"]];
   const PREFS_KEY = "blocks:settings";
 
+  const emptyCell = () => ({ key: null, cx: 0, cy: 0 });
+  const emptyFace = () => ({
+    mode: "single", // "single" = una textura para toda la cara | "grid" = 3×3 casillas
+    key: null, cx: 0, cy: 0, rot: 0, flip: false,
+    grid: Array.from({ length: 9 }, emptyCell), // fila mayor: 0 TL … 8 BR
+  });
   const emptySlots = () => ({
-    top: { key: null, cx: 0, cy: 0, rot: 0, flip: false },
-    left: { key: null, cx: 0, cy: 0, rot: 0, flip: false },
-    right: { key: null, cx: 0, cy: 0, rot: 0, flip: false },
+    top: emptyFace(),
+    left: emptyFace(),
+    right: emptyFace(),
     ore: { key: null, cx: 0, cy: 0, rot: 0, flip: false },   // the mineral's texture (optional)
   });
 
@@ -148,6 +154,7 @@
     images = new Map();      // source key -> { key, name, w, h, rgba, sheet }
     slots = emptySlots();
     activeSlot = "all";
+    activeSub = 0;           // 0..8 when face is in 3×3 grid mode
     view = "color";
     result = null;
     variantList = [];
@@ -249,6 +256,13 @@
         options: [["all", "Todas"], ["top", "Arriba"], ["left", "Izq."], ["right", "Der."], ["ore", "Mineral"]],
         onChange: (v) => { this.activeSlot = v; this.#updateSlotControls(); },
       });
+      this.faceModeSeg = segmented({
+        label: "Modo de cara", value: "single",
+        options: [["single", "Única"], ["grid", "3×3"]],
+        title: "Única = una textura para toda la cara. 3×3 = cada casilla de la cara puede tener su propia textura.",
+        onChange: (v) => this.#setFaceMode(v),
+      });
+      this.subGridEl = h("div", { class: "bk-subgrid", title: "Casilla de la cara (3×3) que recibe el clic" });
       this.cellInput = h("input", { type: "number", min: 0, max: 1024, value: this.cellSize, title: "0 = la imagen entera es una cara",
         onchange: () => { this.cellSize = Math.max(0, Number(this.cellInput.value) || 0); this.#save(); this.#drawPicker(); this.#schedule(); } });
       // One row per face, so each face's texture is turned on its own; «Cara a asignar» only decides where a click goes.
@@ -263,6 +277,8 @@
         h("div", { class: "bk-pick" },
           h("div", { class: "field" }, h("label", null, "Celda (px)"), this.cellInput),
           this.slotSeg.el,
+          this.faceModeSeg.el,
+          this.subGridEl,
           h("div", { class: "bk-picker-wrap scroll" }, this.pickerCanvas),
           this.slotInfo));
 
@@ -295,9 +311,26 @@
             title: "Espejo " + t,
             onChange: (v) => { this.slots[k].flip = v; this.#schedule(); },
           });
-          this.faceRot[k] = { rot, flip };
+          const modeBadge = h("span", {
+            class: "bk-face-mode-badge",
+            title: "Clic para alternar Única / 3×3 en esta cara",
+            onclick: () => {
+              const sl = this.slots[k];
+              sl.mode = sl.mode === "grid" ? "single" : "grid";
+              if (sl.mode === "grid" && !sl.grid) sl.grid = Array.from({ length: 9 }, emptyCell);
+              // Al pasar a 3×3, copiar la textura actual a las 9 casillas si están vacías
+              if (sl.mode === "grid" && sl.key) {
+                for (const g of sl.grid) {
+                  if (!g.key) { g.key = sl.key; g.cx = sl.cx; g.cy = sl.cy; }
+                }
+              }
+              this.#updateSlotControls();
+              this.#schedule();
+            },
+          }, this.slots[k].mode === "grid" ? "3×3" : "1");
+          this.faceRot[k] = { rot, flip, modeBadge };
           return h("div", { class: "bk-face-row", style: { borderLeftColor: c } },
-            rot.el, flip.el);
+            modeBadge, rot.el, flip.el);
         }));
 
       const mapsPanel = h("div", { class: "bk-bottom-panel bk-maps-panel" },
@@ -761,29 +794,6 @@
         label: { color: "Color", normal: "Normales", depth: "Profundidad", ao: "AO", gray: "Grises" }[k],
         value: k === "color" || k === "normal",
       }));
-      // ── Terrain Set (Godot) ────────────────────────────────────────────────
-      // Genera un tilesheet listo para TileMapLayer + Terrain Set.
-      // Usa las texturas actuales de top/left/right (soporta grass+dirt, etc.).
-      this.terrainLayout = select({
-        label: "Layout",
-        value: "connected",
-        options: [
-          ["connected", "Patrón conectado (ejemplo)"],
-          ["grid4", "Cuadrícula 4×4"],
-          ["single", "Solo 1 tile"],
-        ],
-      });
-      this.terrainCols = select({
-        label: "Columnas",
-        value: "6",
-        options: [["4", "4"], ["5", "5"], ["6", "6"], ["8", "8"]],
-      });
-      const terrain = section({ id: "bk-terrain", title: "Terrain Set (Godot)" },
-        h("p", { class: "note" }, "Genera un tilesheet con el bloque actual (texturas top/left/right). Ideal para importar en Godot 4 como Terrain Set del TileMapLayer. Soporta combinaciones grass+dirt, grass+camino, etc."),
-        this.terrainLayout.el,
-        this.terrainCols.el,
-        h("button", { class: "primary", onclick: () => this.#generateTerrainSet() }, "Generar y descargar Terrain Set"),
-        h("button", { onclick: () => this.#downloadTerrainSingle() }, "Descargar solo el tile base"));
 
       const output = section({ id: "bk-out", title: "Vista previa" },
         this.sizeSel.el,
@@ -798,7 +808,7 @@
       this.tintUi = TP.tintSection({ id: "bk-tint", state: this.tint, biomes: this.biomes,
         onChange: () => { this.#save(); this.#schedule(); } });
       this.panelScroll = h("div", { class: "scroll" }, shape.el, this.#extrasSection().el, this.#holesSection().el,
-        stone.el, variants.el, maskSection.el, cover.el, hair.el, light.el, pixel.el, this.tintUi.el, terrain.el, output.el);
+        stone.el, variants.el, maskSection.el, cover.el, hair.el, light.el, pixel.el, this.tintUi.el, output.el);
       for (const sec of [maskSection, cover, hair, light, pixel]) sec.el.classList.add("adv");
       const detail = h("span");
       this.panel = h("div", { class: "bk-panel" },
@@ -854,7 +864,15 @@
         }
         this.pickerKey = key;
         // A source with no face assigned yet takes all three, so one click shows a block straight away.
-        if (!SLOTS.some(([k]) => this.slots[k].key)) for (const [k] of SLOTS) Object.assign(this.slots[k], { key, cx: 0, cy: 0 });
+        if (!SLOTS.some(([k]) => this.slots[k].key || (this.slots[k].mode === "grid" && this.slots[k].grid?.some((g) => g.key)))) {
+          for (const [k] of SLOTS) {
+            Object.assign(this.slots[k], { key, cx: 0, cy: 0 });
+            if (this.slots[k].mode === "grid") {
+              if (!this.slots[k].grid) this.slots[k].grid = Array.from({ length: 9 }, emptyCell);
+              for (const g of this.slots[k].grid) { if (!g.key) { g.key = key; g.cx = 0; g.cy = 0; } }
+            }
+          }
+        }
         if (sheet && this.targetSel && !(this.targetSel && this.targetSel.get())) this.targetSel && this.targetSel.set(key);
         this.#renderList();
         this.#drawPicker();
@@ -872,8 +890,7 @@
       const key = "loose:" + file.name;
       this.images.set(key, { key, name: stripExt(file.name), ...img, sheet: null });
       // Only the face chosen in "Cara a asignar" takes it (all three with "Todas"), so each face can have its own file.
-      const targets = this.activeSlot === "all" ? SLOTS.map(([k]) => k) : [this.activeSlot];
-      for (const k of targets) Object.assign(this.slots[k], { key, cx: 0, cy: 0 });
+      this.#assignTexture(key, 0, 0);
       // A square loose texture is usually one face (the whole image); anything else is probably a small atlas,
       // so keep the current cell size if it tiles the image and otherwise guess the largest common grid.
       const tiles = (cs) => cs > 0 && img.w % cs === 0 && img.h % cs === 0 && cs < Math.max(img.w, img.h);
@@ -896,6 +913,53 @@
       return { x, y, w: Math.min(cs, img.w), h: Math.min(cs, img.h) };
     }
 
+    /** Assign a texture cell to the active face(s). Respects 3×3 grid mode. */
+    #assignTexture(key, cx, cy) {
+      const targets = this.activeSlot === "all" ? SLOTS.map(([k]) => k) : [this.activeSlot];
+      for (const k of targets) {
+        if (k === "ore") {
+          Object.assign(this.slots.ore, { key, cx, cy });
+          continue;
+        }
+        const sl = this.slots[k];
+        if (!sl) continue;
+        if (sl.mode === "grid") {
+          if (!sl.grid) sl.grid = Array.from({ length: 9 }, emptyCell);
+          const g = sl.grid[this.activeSub | 0] || (sl.grid[this.activeSub | 0] = emptyCell());
+          g.key = key; g.cx = cx; g.cy = cy;
+          // Mantener también key/cx/cy de la cara como "representativo" (primera casilla con textura)
+          if (!sl.key) { sl.key = key; sl.cx = cx; sl.cy = cy; }
+        } else {
+          Object.assign(sl, { key, cx, cy });
+        }
+      }
+    }
+
+    #setFaceMode(mode) {
+      const targets = this.activeSlot === "all" ? SLOTS.map(([k]) => k) : (this.activeSlot === "ore" ? [] : [this.activeSlot]);
+      for (const k of targets) {
+        const sl = this.slots[k];
+        if (!sl) continue;
+        const prev = sl.mode || "single";
+        sl.mode = mode === "grid" ? "grid" : "single";
+        if (sl.mode === "grid") {
+          if (!sl.grid) sl.grid = Array.from({ length: 9 }, emptyCell);
+          // Al activar 3×3, rellenar casillas vacías con la textura única actual
+          if (sl.key) {
+            for (const g of sl.grid) {
+              if (!g.key) { g.key = sl.key; g.cx = sl.cx; g.cy = sl.cy; }
+            }
+          }
+        } else if (prev === "grid" && sl.grid) {
+          // Al volver a única, tomar la casilla activa (o la primera con textura)
+          const g = sl.grid[this.activeSub] || sl.grid.find((c) => c.key) || sl.grid[0];
+          if (g && g.key) { sl.key = g.key; sl.cx = g.cx; sl.cy = g.cy; }
+        }
+      }
+      this.#updateSlotControls();
+      this.#schedule();
+    }
+
     #pickCell(e) {
       const img = this.images.get(this.pickerKey);
       if (!img) return;
@@ -904,9 +968,7 @@
       const x = (e.clientX - r.left) * scale, y = (e.clientY - r.top) * scale;
       // Cell size 0: the whole image is one face, so a click anywhere assigns it.
       const cx = this.cellSize ? Math.floor(x / this.cellSize) : 0, cy = this.cellSize ? Math.floor(y / this.cellSize) : 0;
-      // «Todas» is the three faces; the mineral only when picked on its own.
-      const targets = this.activeSlot === "all" ? SLOTS.map(([k]) => k) : [this.activeSlot];
-      for (const k of targets) Object.assign(this.slots[k], { key: img.key, cx, cy });
+      this.#assignTexture(img.key, cx, cy);
       this.#renderList();
       this.#drawPicker();
       this.#updateSlotControls();
@@ -918,9 +980,58 @@
         if (!this.faceRot?.[k]) continue;
         this.faceRot[k].rot.set(String(this.slots[k].rot));
         this.faceRot[k].flip.set(this.slots[k].flip);
+        if (this.faceRot[k].modeBadge) {
+          this.faceRot[k].modeBadge.textContent = this.slots[k].mode === "grid" ? "3×3" : "1";
+        }
       }
+
+      // Sync mode segmented with the active face (or "all" → majority / first)
+      let modeVal = "single";
+      if (this.activeSlot === "all") {
+        modeVal = SLOTS.some(([k]) => this.slots[k].mode === "grid") ? "grid" : "single";
+      } else if (this.activeSlot !== "ore" && this.slots[this.activeSlot]) {
+        modeVal = this.slots[this.activeSlot].mode === "grid" ? "grid" : "single";
+      }
+      if (this.faceModeSeg) this.faceModeSeg.set(modeVal);
+
+      // Build / refresh 3×3 sub-cell picker
+      const showGrid = modeVal === "grid" && this.activeSlot !== "ore";
+      if (this.subGridEl) {
+        this.subGridEl.style.display = showGrid ? "" : "none";
+        if (showGrid) {
+          this.subGridEl.replaceChildren(
+            ...Array.from({ length: 9 }, (_, i) => {
+              const btn = h("button", {
+                type: "button",
+                class: "bk-subcell" + (i === this.activeSub ? " active" : ""),
+                title: `Casilla ${i + 1} (fila ${Math.floor(i / 3) + 1}, col ${(i % 3) + 1})`,
+                onclick: () => { this.activeSub = i; this.#updateSlotControls(); },
+              }, String(i + 1));
+              // Indicador de si esa casilla ya tiene textura
+              const faces = this.activeSlot === "all" ? SLOTS.map(([k]) => k) : [this.activeSlot];
+              const has = faces.some((k) => {
+                const g = this.slots[k]?.grid?.[i];
+                return g && g.key;
+              });
+              if (has) btn.classList.add("has-tex");
+              return btn;
+            })
+          );
+        }
+      }
+
       this.slotInfo.replaceChildren(...[...SLOTS, ["ore", "Mineral", "#e0b040"]].map(([k, t, c]) => {
         const sl = this.slots[k];
+        if (k !== "ore" && sl.mode === "grid" && sl.grid) {
+          const filled = sl.grid.filter((g) => g.key).length;
+          const g = sl.grid[this.activeSub];
+          const img = g?.key ? this.images.get(g.key) : null;
+          const detail = img
+            ? `${img.name} [${g.cx}, ${g.cy}] · casilla ${this.activeSub + 1}`
+            : `3×3 · ${filled}/9`;
+          return h("div", { class: "row" }, h("span", { class: "swatch", style: { background: c } }),
+            h("span", { class: "grow" }, t + " (3×3)"), h("span", { class: "muted mono" }, detail));
+        }
         const img = sl.key ? this.images.get(sl.key) : null;
         return h("div", { class: "row" }, h("span", { class: "swatch", style: { background: c } }),
           h("span", { class: "grow" }, t), h("span", { class: "muted mono" }, img ? `${img.name} [${sl.cx}, ${sl.cy}]` : "—"));
@@ -952,15 +1063,23 @@
       }
       SLOTS.forEach(([k, t, colour], n) => {
         const sl = this.slots[k];
-        if (sl.key !== img.key) return;
-        const r = this.#cellRect(img, sl.cx, sl.cy);
-        ctx.strokeStyle = colour;
-        ctx.lineWidth = 2;
-        const inset = 1 + n * 2;
-        ctx.strokeRect(r.x * fit + inset, r.y * fit + inset, r.w * fit - inset * 2, r.h * fit - inset * 2);
-        ctx.fillStyle = colour;
-        ctx.font = "bold 11px sans-serif";
-        ctx.fillText(t[0], r.x * fit + 4 + n * 10, r.y * fit + 13);
+        const drawOne = (cx, cy, label) => {
+          const r = this.#cellRect(img, cx, cy);
+          ctx.strokeStyle = colour;
+          ctx.lineWidth = 2;
+          const inset = 1 + n * 2;
+          ctx.strokeRect(r.x * fit + inset, r.y * fit + inset, r.w * fit - inset * 2, r.h * fit - inset * 2);
+          ctx.fillStyle = colour;
+          ctx.font = "bold 11px sans-serif";
+          ctx.fillText(label, r.x * fit + 4 + n * 10, r.y * fit + 13);
+        };
+        if (sl.mode === "grid" && sl.grid) {
+          sl.grid.forEach((g, i) => {
+            if (g.key === img.key) drawOne(g.cx, g.cy, t[0] + String(i + 1));
+          });
+        } else if (sl.key === img.key) {
+          drawOne(sl.cx, sl.cy, t[0]);
+        }
       });
     }
 
@@ -972,6 +1091,49 @@
       setTimeout(() => { if (ticket === this.#pending) this.#render(true); }, 30);
     }
 
+    /** Build a composite face texture from a 3×3 grid of source cells. */
+    #composeGridFace(sl) {
+      const cells = sl.grid || [];
+      // Determine per-cell size from the first available texture
+      let cellW = 16, cellH = 16;
+      for (const g of cells) {
+        if (!g?.key) continue;
+        const img = this.images.get(g.key);
+        if (!img) continue;
+        const r = this.#cellRect(img, g.cx, g.cy);
+        cellW = r.w; cellH = r.h;
+        break;
+      }
+      const W = cellW * 3, H = cellH * 3;
+      const rgba = new Uint8ClampedArray(W * H * 4);
+      // Default fill: semi-transparent dark so missing cells are visible
+      for (let i = 0; i < rgba.length; i += 4) { rgba[i] = 20; rgba[i + 1] = 20; rgba[i + 2] = 24; rgba[i + 3] = 180; }
+
+      for (let i = 0; i < 9; i++) {
+        const g = cells[i];
+        if (!g?.key) continue;
+        const img = this.images.get(g.key);
+        if (!img) continue;
+        const r = this.#cellRect(img, g.cx, g.cy);
+        const col = i % 3, row = (i / 3) | 0;
+        const dx = col * cellW, dy = row * cellH;
+        // Nearest-neighbour blit, stretch if source cell size differs
+        for (let y = 0; y < cellH; y++) {
+          const sy = r.y + Math.min(r.h - 1, ((y * r.h) / cellH) | 0);
+          for (let x = 0; x < cellW; x++) {
+            const sx = r.x + Math.min(r.w - 1, ((x * r.w) / cellW) | 0);
+            const si = (sy * img.w + sx) * 4;
+            const di = ((dy + y) * W + (dx + x)) * 4;
+            rgba[di] = img.rgba[si];
+            rgba[di + 1] = img.rgba[si + 1];
+            rgba[di + 2] = img.rgba[si + 2];
+            rgba[di + 3] = img.rgba[si + 3];
+          }
+        }
+      }
+      return { key: "__grid:" + (sl.key || "face"), name: "grid3", w: W, h: H, rgba };
+    }
+
     #textures() {
       const tex = {};
       const fromColors = this.o.base.mode === "color";
@@ -979,6 +1141,13 @@
         const sl = this.slots[k];
         if (fromColors) {
           tex[k] = E.faceTexture(this.#baseImage(k), { x: 0, y: 0, w: 16, h: 16 }, sl.rot, sl.flip);
+          continue;
+        }
+        if (sl.mode === "grid") {
+          const hasAny = sl.grid && sl.grid.some((g) => g.key && this.images.get(g.key));
+          if (!hasAny) return null;
+          const composed = this.#composeGridFace(sl);
+          tex[k] = E.faceTexture(composed, { x: 0, y: 0, w: composed.w, h: composed.h }, sl.rot, sl.flip);
           continue;
         }
         const img = sl.key ? this.images.get(sl.key) : null;
@@ -1440,166 +1609,8 @@
 
 
 
-    // ── Terrain Set (Godot) ─────────────────────────────────────────────────
 
-    /** Renders the current piece once and returns the color ImageData-like result. */
-    async #renderBaseTile() {
-      const tex = this.#textures();
-      if (!tex) {
-        this.studio.toast("Asigna al menos una textura (Arriba / Izquierda / Derecha).", { kind: "warn" });
-        return null;
-      }
-      this.variantList = this.#variants();
-      const piece = this.#previewPiece() || (this.variantList[0] && { ...this.variantList[0] });
-      if (!piece) {
-        this.studio.toast("No hay pieza que renderizar. Usa forma Cubo.", { kind: "warn" });
-        return null;
-      }
-      try {
-        return this.#renderPiece(tex, piece);
-      } catch (err) {
-        this.studio.toast("Error al renderizar: " + err.message, { kind: "bad" });
-        return null;
-      }
-    }
-
-    /** Download only the single base tile (ready for Godot Terrain Set). */
-    async #downloadTerrainSingle() {
-      const res = await this.#renderBaseTile();
-      if (!res) return;
-      const S = res.size;
-      const k = this.exportScale || 1;
-      const w = S * k, h = S * k;
-      const rgba = new Uint8ClampedArray(w * h * 4);
-      // Nearest-neighbor upscale
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const sx = (x / k) | 0, sy = (y / k) | 0;
-          const si = (sy * S + sx) * 4, di = (y * w + x) * 4;
-          rgba[di] = res.color[si]; rgba[di+1] = res.color[si+1];
-          rgba[di+2] = res.color[si+2]; rgba[di+3] = res.color[si+3];
-        }
-      }
-      const name = (this.#baseName() || "terrain") + "_tile" + (k > 1 ? "@" + k + "x" : "") + ".png";
-      downloadBlob(await encodePng(w, h, rgba), name);
-      this.studio.toast("Tile base descargado: " + name, { kind: "ok" });
-    }
-
-    /**
-     * Generate a Terrain Set tilesheet.
-     * Layouts:
-     *  - connected: staggered isometric pattern similar to the example image
-     *  - grid4: simple 4x4 grid of the same tile
-     *  - single: just one tile
-     * Uses current top/left/right textures → supports grass+dirt mixtures.
-     */
-    async #generateTerrainSet() {
-      const res = await this.#renderBaseTile();
-      if (!res) return;
-
-      const layout = this.terrainLayout?.get?.() ?? this.terrainLayout?.value ?? "connected";
-      const cols = Math.max(2, Number(this.terrainCols?.get?.() ?? this.terrainCols?.value ?? 6) || 6);
-      const S = res.size;
-      const k = this.exportScale || 1;
-      const tileW = S * k, tileH = S * k;
-
-      // Upscale source tile once
-      const src = new Uint8ClampedArray(tileW * tileH * 4);
-      for (let y = 0; y < tileH; y++) {
-        for (let x = 0; x < tileW; x++) {
-          const sx = (x / k) | 0, sy = (y / k) | 0;
-          const si = (sy * S + sx) * 4, di = (y * tileW + x) * 4;
-          src[di] = res.color[si]; src[di+1] = res.color[si+1];
-          src[di+2] = res.color[si+2]; src[di+3] = res.color[si+3];
-        }
-      }
-
-      let positions = []; // {x, y} top-left of each tile in the sheet
-      let sheetW = 0, sheetH = 0;
-
-      if (layout === "single") {
-        positions = [{ x: 0, y: 0 }];
-        sheetW = tileW;
-        sheetH = tileH;
-      } else if (layout === "grid4") {
-        const n = 4;
-        sheetW = n * tileW;
-        sheetH = n * tileH;
-        for (let row = 0; row < n; row++)
-          for (let col = 0; col < n; col++)
-            positions.push({ x: col * tileW, y: row * tileH });
-      } else {
-        // "connected" – staggered isometric-style pattern (like the user's example)
-        // Rows of tiles, each row offset by half tile width, fewer tiles on upper rows
-        const rows = Math.max(3, Math.ceil(cols * 0.75));
-        const maxInRow = cols;
-        // Approximate layout: diamond / stepped
-        const stepX = Math.floor(tileW * 0.52);
-        const stepY = Math.floor(tileH * 0.38);
-        let minX = 0, maxX = 0, minY = 0, maxY = 0;
-        for (let r = 0; r < rows; r++) {
-          const count = Math.max(2, maxInRow - Math.abs(r - (rows / 2 | 0)));
-          const startX = -((count - 1) * stepX) / 2;
-          for (let c = 0; c < count; c++) {
-            const x = Math.round(startX + c * stepX);
-            const y = r * stepY;
-            positions.push({ x, y });
-            minX = Math.min(minX, x);
-            maxX = Math.max(maxX, x + tileW);
-            minY = Math.min(minY, y);
-            maxY = Math.max(maxY, y + tileH);
-          }
-        }
-        // Normalize to positive coords + small padding
-        const pad = 4;
-        for (const p of positions) {
-          p.x = p.x - minX + pad;
-          p.y = p.y - minY + pad;
-        }
-        sheetW = (maxX - minX) + pad * 2;
-        sheetH = (maxY - minY) + pad * 2;
-      }
-
-      // Composite
-      const rgba = new Uint8ClampedArray(sheetW * sheetH * 4); // transparent black
-      const blit = (dx, dy) => {
-        for (let y = 0; y < tileH; y++) {
-          const sy = y;
-          const ty = dy + y;
-          if (ty < 0 || ty >= sheetH) continue;
-          for (let x = 0; x < tileW; x++) {
-            const sx = x;
-            const tx = dx + x;
-            if (tx < 0 || tx >= sheetW) continue;
-            const si = (sy * tileW + sx) * 4;
-            const a = src[si + 3];
-            if (a === 0) continue;
-            const di = (ty * sheetW + tx) * 4;
-            // Simple over
-            if (a === 255 || rgba[di + 3] === 0) {
-              rgba[di] = src[si]; rgba[di+1] = src[si+1]; rgba[di+2] = src[si+2]; rgba[di+3] = a;
-            } else {
-              const oa = rgba[di + 3] / 255, na = a / 255;
-              const outA = na + oa * (1 - na);
-              rgba[di]     = Math.round((src[si]     * na + rgba[di]     * oa * (1 - na)) / outA);
-              rgba[di + 1] = Math.round((src[si + 1] * na + rgba[di + 1] * oa * (1 - na)) / outA);
-              rgba[di + 2] = Math.round((src[si + 2] * na + rgba[di + 2] * oa * (1 - na)) / outA);
-              rgba[di + 3] = Math.round(outA * 255);
-            }
-          }
-        }
-      };
-
-      for (const p of positions) blit(p.x, p.y);
-
-      const name = (this.#baseName() || "terrain") + "_terrainset_" + layout + (k > 1 ? "@" + k + "x" : "") + ".png";
-      downloadBlob(await encodePng(sheetW, sheetH, rgba), name);
-      this.studio.toast(`Terrain Set generado (${positions.length} tiles, ${layout}). Importa en Godot → TileSet → Terrain.`, { kind: "ok" });
-      this.studio.setStatus(`Terrain Set: ${sheetW}×${sheetH} px · ${positions.length} instancias`, "ok");
-    }
-
-
-        async #copySnippet(quiet = false) {
+    async #copySnippet(quiet = false) {
       if (!this.snippetEl.value) { if (!quiet) this.studio.toast("Guarda las variantes primero.", { kind: "warn" }); return; }
       try {
         await navigator.clipboard.writeText(this.snippetEl.value);
