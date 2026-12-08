@@ -2,7 +2,7 @@
 
 (function (Aura) {
   const { Emitter } = Aura.emitter;
-  const { baseName, dirName, ensurePermission, hasFolderAccess, joinPath, normalizePath, readJson } = Aura.fs;
+  const { baseName, dirName, ensurePermission, nativeFolderAccess, joinPath, normalizePath, readJson } = Aura.fs;
   const { idb } = Aura.storage;
 
   // Folders never worth walking: build output, packages, editor and VCS data.
@@ -18,9 +18,10 @@
    * (Assets/Data…) search for it instead of assuming where the root is.
    */
   class Project extends Emitter {
-    constructor(root) {
+    constructor(root, volume = null) {
       super();
       this.root = root;
+      this.volume = volume;     // set when the folder lives in memory (Firefox / Safari): see vfs.js
       this.name = root.name;
       this.files = new Map();   // lower path -> entry
       this.mgcbs = [];          // entries of *.mgcb
@@ -142,6 +143,11 @@
     // Opening
 
     static async pick() {
+      // No folder API that writes (Firefox, Safari): the folder is read through the browser's picker and kept in memory.
+      if (!nativeFolderAccess) {
+        const volume = await Aura.vfs.pickFolder();
+        return new Project(volume.root, volume);
+      }
       const handle = await window.showDirectoryPicker({ id: "aura-project", mode: "readwrite" });
       await idb.set("project", handle);
       return new Project(handle);
@@ -149,7 +155,7 @@
 
     /** The folder opened last time, if the browser still has it. Reopening needs a click (permission prompt). */
     static async recall() {
-      if (!hasFolderAccess) return null;
+      if (!nativeFolderAccess) return null;
       return idb.get("project");
     }
 

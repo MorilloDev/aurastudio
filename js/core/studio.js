@@ -3,7 +3,7 @@
 (function (Aura) {
   const { clear, h } = Aura.dom;
   const { Emitter } = Aura.emitter;
-  const { hasFolderAccess } = Aura.fs;
+  const { hasFolderAccess, virtualFolders, downloadBlob } = Aura.fs;
   const { Project } = Aura.project;
   const { prefs } = Aura.storage;
   const { Commands, prettyKey } = Aura.commands;
@@ -38,7 +38,7 @@
       this.commands.attach();
       this.#registerCommands();
       window.addEventListener("beforeunload", (e) => {
-        if (Aura.lang?.dirty || this.tools.some((t) => t.mounted && t.isDirty?.())) {
+        if (Aura.lang?.dirty || this.tools.some((t) => t.mounted && t.isDirty?.()) || this.project?.volume?.pendingCount) {
           e.preventDefault();
           e.returnValue = "";
         }
@@ -55,6 +55,9 @@
       this.openButton = h("button", { onclick: () => this.pickProject(), title: "Abrir la carpeta del proyecto (Ctrl+O)" }, "Abrir carpeta");
       this.reopenButton = h("button", { class: "primary", hidden: true, onclick: () => this.reopenProject() });
       this.rescanButton = h("button", { class: "icon ghost", hidden: true, title: "Volver a leer la carpeta (archivos nuevos o cambiados fuera)", onclick: () => this.rescan() }, "⟳");
+      // Firefox / Safari cannot write into the folder: changes stay in memory and leave as a .zip.
+      this.exportButton = h("button", { hidden: true, onclick: () => this.exportChanges(),
+        title: "Descarga un .zip con los archivos cambiados; descomprímelo encima de la carpeta del proyecto (Ctrl+Alt+S)" }, "Exportar cambios");
       this.dirtyList = h("span", { class: "shell-dirty-what" });
       this.dirtyBar = h("div", { class: "shell-dirty", hidden: true },
         this.dirtyList,
@@ -74,7 +77,7 @@
           h("div", { class: "shell-logo" }, h("i"), "Aura Studio"),
           this.tabs,
           h("span", { class: "shell-spacer" }),
-          h("div", { class: "shell-project" }, this.projectName, this.rescanButton, this.reopenButton, this.openButton)),
+          h("div", { class: "shell-project" }, this.projectName, this.rescanButton, this.exportButton, this.reopenButton, this.openButton)),
         this.dirtyBar,
         this.body,
         this.statusBar);
@@ -179,7 +182,7 @@
     async #offerReopen() {
       if (!hasFolderAccess) {
         this.openButton.disabled = true;
-        this.openButton.title = "Abrir carpetas necesita Chrome o Edge";
+        this.openButton.title = "Este navegador no puede abrir carpetas (usa Chrome, Edge o Firefox)";
         return;
       }
       const handle = await Project.recall();
@@ -192,14 +195,54 @@
 
     async pickProject() {
       if (!hasFolderAccess) {
-        toast("Este navegador no deja abrir carpetas.", { kind: "warn", detail: "Usa Chrome o Edge. Puedes abrir archivos sueltos en cada herramienta." });
+        toast("Este navegador no deja abrir carpetas.", { kind: "warn", detail: "Usa Chrome, Edge o Firefox. Puedes abrir archivos sueltos en cada herramienta." });
         return;
+      }
+      if (this.project?.volume?.pendingCount) {
+        const go = await confirmDialog({ title: "Hay cambios sin exportar", danger: true, confirm: "Abrir otra carpeta",
+          message: `${this.project.volume.pendingCount} archivo(s) cambiados solo existen en el navegador. Si abres otra carpeta se pierden: usa «Exportar cambios» antes.` });
+        if (!go) return;
       }
       try {
         await this.#load(await Project.pick());
       } catch (err) {
         if (err.name !== "AbortError") toast("No pude abrir la carpeta.", { kind: "bad", detail: err.message });
       }
+    }
+
+    /** Firefox / Safari: the changed files of the open folder as a .zip to unzip over it. */
+    async exportChanges() {
+      const volume = this.project?.volume;
+      if (!volume) return;
+      if (!volume.changes.size) { toast("No hay cambios que exportar."); return; }
+      try {
+        const out = await this.busy(volume.exportZip());
+        downloadBlob(out.blob, out.name);
+        const parts = [`${out.files} archivo(s)`];
+        if (out.deleted) parts.push(`${out.deleted} para borrar (lista en _BORRAR.txt)`);
+        toast(`Descargado «${out.name}»`, { kind: "ok", detail: `${parts.join(" · ")}. Descomprímelo dentro de la carpeta «${volume.name}», reemplazando los archivos.` });
+      } catch (err) {
+        toast("No pude crear el .zip.", { kind: "bad", detail: err.message });
+      }
+    }
+
+    #unwatchVolume = null;
+
+    /** Shows the export button and keeps its count in step with the writes. */
+    #watchVolume(project) {
+      this.#unwatchVolume?.();
+      this.#unwatchVolume = null;
+      const volume = project.volume;
+      this.exportButton.hidden = !volume;
+      if (!volume) return;
+      const update = () => {
+        const n = volume.pendingCount;
+        this.exportButton.textContent = n ? `Exportar cambios (${n})` : "Exportar cambios";
+        this.exportButton.classList.toggle("primary", n > 0);
+        this.exportButton.disabled = !volume.changes.size;
+      };
+      this.#unwatchVolume = volume.onChange(update);
+      update();
     }
 
     async reopenProject() {
@@ -221,7 +264,13 @@
       await this.busy(project.scan());
       // The game's texts, shared by every tool. Unsaved text edits survive a rescan instead of being read over.
       if (!Aura.lang.dirty || this.project !== project) await this.busy(Aura.lang.load(project));
+      const firstTime = this.project !== project;
       this.project = project;
+      this.#watchVolume(project);
+      if (project.volume && firstTime) {
+        toast("Este navegador no puede escribir en tu carpeta.", { kind: "warn", duration: 12000,
+          detail: "Los cambios se guardan en el navegador. Pulsa «Exportar cambios» para bajar un .zip con los archivos modificados y descomprímelo encima de la carpeta." });
+      }
       this.reopenButton.hidden = true;
       this.rescanButton.hidden = false;
       this.openButton.textContent = "Cambiar carpeta";
@@ -286,6 +335,7 @@
         { id: "studio.keys", title: "Ver atajos de teclado", group: "Studio", keys: ["?"], run: () => this.openKeysheet() },
         { id: "studio.open", title: "Abrir carpeta del proyecto", group: "Studio", keys: ["Ctrl+O"], whileTyping: true, run: () => (this.lastHandle && !this.project ? this.reopenProject() : this.pickProject()) },
         { id: "studio.saveAll", title: "Guardar todo", group: "Studio", keys: ["Ctrl+Shift+S"], whileTyping: true, enabled: () => !this.dirtyBar.hidden, run: () => this.saveAll() },
+        { id: "studio.export", title: "Exportar cambios (.zip)", group: "Studio", keys: ["Ctrl+Alt+S"], whileTyping: true, enabled: () => !!this.project?.volume, run: () => this.exportChanges() },
         { id: "studio.rescan", title: "Volver a leer la carpeta", group: "Studio", enabled: () => !!this.project, run: () => this.rescan() },
       ]);
     }

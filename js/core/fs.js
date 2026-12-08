@@ -4,9 +4,16 @@
 
 
   // Paths and file access through the File System Access API (Chrome / Edge). Paths are always "/"-separated and relative
-  // to the project folder.
+  // to the project folder. Browsers without it (Firefox, Safari) still open folders, read-only, through
+  // <input webkitdirectory>: the folder is loaded into a virtual one (vfs.js) and the changes leave as a .zip.
 
-  const hasFolderAccess = typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
+  // Chrome / Edge: read and write the real folder.
+  const nativeFolderAccess = typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
+  // Firefox / Safari: the folder picker of <input webkitdirectory>.
+  const inputFolderAccess = typeof document !== "undefined" && "webkitdirectory" in document.createElement("input");
+  const hasFolderAccess = nativeFolderAccess || inputFolderAccess;
+  // True when the project lives in memory and its changes have to be exported.
+  const virtualFolders = !nativeFolderAccess && inputFolderAccess;
 
   const joinPath = (...parts) => parts.filter(Boolean).join("/").replace(/\\/g, "/").replace(/\/+/g, "/");
   const dirName = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
@@ -75,5 +82,5 @@
     return (await handle.requestPermission?.(options)) === "granted";
   }
 
-  Aura.fs = { hasFolderAccess, joinPath, dirName, baseName, stripExt, normalizePath, readText, readJson, writeHandle, writeInDir, fileExists, downloadBlob, ensurePermission };
+  Aura.fs = { hasFolderAccess, nativeFolderAccess, virtualFolders, joinPath, dirName, baseName, stripExt, normalizePath, readText, readJson, writeHandle, writeInDir, fileExists, downloadBlob, ensurePermission };
 })(window.Aura ??= {});

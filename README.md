@@ -3,7 +3,16 @@
 Las herramientas de desarrollo de Aura en una sola página: abres la carpeta del proyecto una vez y todas la usan.
 Solo HTML, CSS y JavaScript: nada que instalar ni compilar.
 
-**Para usarla** abre `index.html` en Chrome o Edge (hace falta la API de carpetas del navegador).
+**Para usarla** abre `index.html` en Chrome, Edge o Firefox.
+
+- **Chrome y Edge** abren la carpeta del proyecto y escriben en ella directamente, como siempre.
+- **Firefox** (y Safari) no dejan que una página escriba en tus carpetas. «Abrir carpeta» sigue funcionando: la carpeta se lee con el
+  selector del navegador y se guarda en memoria, y todas las herramientas funcionan igual (guardar, nuevos archivos, borrar…). Los cambios
+  se quedan en el navegador hasta que pulses **Exportar cambios** (o `Ctrl+Alt+S`): baja un `.zip` con los archivos cambiados, en sus
+  rutas, para descomprimirlo **encima de la carpeta** del proyecto, reemplazando. Los archivos borrados van en `_BORRAR.txt`. El contador del
+  botón dice cuántos archivos llevan cambios sin exportar, y el navegador avisa si cierras la pestaña con cambios pendientes. «Volver a
+  leer la carpeta» relee lo que hay en memoria; para traer cambios hechos fuera hay que volver a abrir la carpeta. Mejor con un Firefox
+  reciente (la lectura exacta de números como `2.0` en los JSON de tiles necesita la versión 135 o posterior).
 **Para cambiarla** edita los archivos y recarga la página (F5).
 
 | Pestaña | Qué hace |
