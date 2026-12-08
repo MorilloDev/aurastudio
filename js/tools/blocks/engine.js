@@ -359,6 +359,62 @@
     };
   }
 
+  // ── Edge set (autotile for Unity's Isometric Rule Tile) ──────────────────────────────────────────────────────────
+
+  // The top face is a 3 × 3 (cell = row * 3 + column; row 0 runs along the edge from the top corner of the diamond to
+  // the right one, column 0 along the edge from the top corner to the left one). A neighbour that is missing darkens the
+  // third of the face that looks at it: a band along an edge, a single cell at a corner.
+  const TOP_EDGES = { UL: [0, 3, 6], UR: [0, 1, 2], LR: [2, 5, 8], LL: [6, 7, 8] };   // ↖ ↗ ↘ ↙ of the diamond
+  const TOP_CORNERS = { T: 0, R: 2, B: 8, L: 6 };                                       // ↑ → ↓ ←
+  const EDGE_SHADE = 204 / 242;   // dark part / light part of the reference sheet, for when there is no texture for it
+
+  /**
+   * The 16 tiles in sheet order (4 × 4, left to right, top to bottom) and the Unity rule of each: «this» is the green
+   * arrow (a tile of the set is next door), «not» the red cross (nothing there), null leaves it free.
+   */
+  const EDGE_SET = (() => {
+    const tile = (id, label, dark, edges, corners, note) => {
+      const rule = { UL: "this", UR: "this", LR: "this", LL: "this", T: null, R: null, B: null, L: null };
+      for (const e of edges) rule[e] = "not";
+      for (const c of corners) rule[c] = "not";
+      return { id, label, dark: [...dark].sort((a, b) => a - b), rule, ...(note ? { note } : {}) };
+    };
+    const along = (...edges) => [...new Set(edges.flatMap((e) => TOP_EDGES[e]))];
+    const all = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    const full = tile("full", "Rodeado: todo claro", [], [], []);
+    for (const c of ["T", "R", "B", "L"]) full.rule[c] = "this";
+    return [
+      tile("UL_LL", "Sin vecino ↖ ↙", along("UL", "LL"), ["UL", "LL"], []),
+      tile("UL", "Sin vecino ↖", along("UL"), ["UL"], []),
+      tile("UR_LR", "Sin vecino ↗ ↘", along("UR", "LR"), ["UR", "LR"], []),
+      tile("alone", "Sin ningún vecino: todo oscuro", all, ["UL", "UR", "LR", "LL"], []),
+      tile("UL_UR", "Sin vecino ↖ ↗", along("UL", "UR"), ["UL", "UR"], []),
+      tile("UR", "Sin vecino ↗", along("UR"), ["UR"], []),
+      tile("LR_LL", "Sin vecino ↘ ↙", along("LR", "LL"), ["LR", "LL"], []),
+      tile("ring", "Marco oscuro y centro claro", along("UL", "UR", "LR", "LL"), ["UL", "UR", "LR", "LL"], [],
+        "Las mismas condiciones que «alone»: en Unity solo se alcanza si lo pones antes o con otra salida."),
+      tile("LL", "Sin vecino ↙", along("LL"), ["LL"], []),
+      tile("LR", "Sin vecino ↘", along("LR"), ["LR"], []),
+      full,
+      tile("corner_R_L", "Esquinas → y ← sin vecino", [TOP_CORNERS.R, TOP_CORNERS.L], [], ["R", "L"]),
+      tile("corner_R", "Esquina → sin vecino", [TOP_CORNERS.R], [], ["R"]),
+      tile("corner_L", "Esquina ← sin vecino", [TOP_CORNERS.L], [], ["L"]),
+      tile("corner_B", "Esquina ↓ sin vecino", [TOP_CORNERS.B], [], ["B"]),
+      tile("corner_T", "Esquina ↑ sin vecino", [TOP_CORNERS.T], [], ["T"]),
+    ];
+  })();
+
+  /** A texture seen through a colour multiplier (the dark part of an edge tile when it has no texture of its own). */
+  function shadeTexture(base, k) {
+    return {
+      ...base,
+      color(u, v, ru, rv) {
+        const c = base.color(u, v, ru, rv);
+        return [Math.round(c[0] * k), Math.round(c[1] * k), Math.round(c[2] * k), c[3]];
+      },
+    };
+  }
+
   // ── Voxels ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
   /**
@@ -1028,5 +1084,5 @@
     return out;
   }
 
-  Aura.blockEngine = { ORE_DEFAULTS, BASE_DEFAULTS, oreAt, DEFAULTS, HAIR_DEFAULTS, MASK_DEFAULTS, COVER_DEFAULTS, GRID_DEFAULTS, BLOCK_HEIGHT, FACE, CUBE, faceTexture, gridTexture, render, project, upscale, merge, spinMatrix };
+  Aura.blockEngine = { ORE_DEFAULTS, BASE_DEFAULTS, oreAt, DEFAULTS, HAIR_DEFAULTS, MASK_DEFAULTS, COVER_DEFAULTS, GRID_DEFAULTS, BLOCK_HEIGHT, FACE, CUBE, faceTexture, gridTexture, shadeTexture, EDGE_SET, EDGE_SHADE, TOP_EDGES, TOP_CORNERS, render, project, upscale, merge, spinMatrix };
 })(typeof window !== "undefined" ? (window.Aura ??= {}) : (globalThis.Aura ??= {}));

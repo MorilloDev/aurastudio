@@ -66,6 +66,26 @@ que el navegador avisaba al cerrar. Ahora una barra bajo la cabecera dice qué t
 - Las texturas de los cuadros se colocan a escala de la cara entera (cada cuadro enseña su trozo de la textura), no
   encogidas dentro del cuadro, para que el grano de todas siga teniendo el mismo tamaño.
 
+**Crear · Bloque · Set de bordes (Unity).** Un clic exporta los 16 tiles de un autotile isométrico para el *Isometric Rule Tile*
+de Unity, con las texturas que elijas, en una hoja 4×4 con el mismo orden que las reglas:
+- La cara de arriba es un 3×3: **una banda por cada lado sin vecino** (↖ ↗ ↘ ↙) y **un cuadrito por cada esquina sin vecino**
+  (↑ → ↓ ←). La parte clara usa la textura de «Arriba»; la oscura, la de «Borde» (botón nuevo junto a «Mineral»; sin ella
+  se usa la de Arriba al 84 %, la misma proporción de la hoja de prueba). Los lados usan «Izquierda» y «Derecha».
+- Los 16 tiles, por filas: dos lados a la izquierda · lado ↖ · dos lados a la derecha · sin vecinos (todo oscuro) · lados ↖↗ ·
+  lado ↗ · lados ↘↙ · marco con centro claro · lado ↙ · lado ↘ · rodeado (todo claro) · esquinas → y ← · esquina → · esquina ← ·
+  esquina ↓ · esquina ↑.
+- **Mezcla** y **Forma** controlan el borde entre claro y oscuro, igual que en el modo cuadrícula: con 0 salen rectos; con más,
+  una textura entra en la otra de forma irregular. Solo se mueven las líneas de dentro de la cara, así que el contorno de los
+  tiles no cambia y encajan entre sí.
+- «Previsualizar el set aquí» dibuja los 16 tiles en el panel y se actualiza al cambiar cualquier ajuste. «Exportar set de
+  bordes» baja una hoja PNG por cada mapa marcado (color, normales…) a la «Escala descarga» elegida, y, si lo dejas marcado,
+  `…reglas.json` con lo que dice cada flecha de Unity para cada tile (`this` = flecha verde, `notThis` = cruz roja, `any` =
+  sin marcar) y qué celdas son oscuras. Respeta la pieza, la orientación y los ajustes de la vista previa (bordes irregulares,
+  cobertura, pelitos, luz…).
+- En Unity: importa el PNG, *Sprite Mode = Multiple*, *Slice > Grid By Cell Size* con el tamaño de tile que dice el `.json`
+  (el orden de los sprites coincide con el de las reglas). Si ya tienes el Rule Tile montado con tu hoja de prueba, basta con
+  sustituir la imagen manteniendo el troceado.
+
 **Crear · Planta.** Cultivos con etapas: trigo, zanahoria, patata, maíz, calabaza, **tomatera** (mata tumbada, sin
 tutor: flores, frutos verdes y maduros en el suelo) y **arroz** (plántula, macolla, espiga y grano dorado; variedad
 «En arrozal» con agua). Las hojas, bayas y cactus se hacen como bloques.

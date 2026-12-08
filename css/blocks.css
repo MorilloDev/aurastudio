@@ -232,3 +232,9 @@
 .bk-gridbox .seg { align-self: stretch; }
 .bk-gridbox .seg button { flex: 1; padding: 0 2px; font-size: 11px; }
 .bk-gridbox .row { flex-wrap: wrap; }
+
+/* edge set: the 16 tiles previewed in the panel */
+.bk-edge-canvas { display: block; width: 100%; max-width: 256px; aspect-ratio: 1; margin: 6px 0; image-rendering: pixelated; background: var(--canvas-bg); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+
+/* the face selector has six options now: it wraps instead of being cut off */
+.bk-list .seg { flex-wrap: wrap; max-width: 100%; }

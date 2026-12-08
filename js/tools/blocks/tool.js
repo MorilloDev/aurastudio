@@ -20,6 +20,7 @@
   const { ContextView } = Aura.contextView;
 
   const SLOTS = [["top", "Arriba", "#5fd3b0"], ["left", "Izquierda", "#7fb2ff"], ["right", "Derecha", "#e27bd8"]];
+  const RIM_COLOUR = "#f2a65a";
   const VIEWS = [["color", "Color"], ["tinted", "Bioma"], ["normal", "Normales"], ["depth", "Profundidad"], ["ao", "AO"], ["gray", "Grises"]];
   const MAPS = [["color", ""], ["normal", "_n"], ["depth", "_depth"], ["ao", "_ao"], ["gray", "_gray"]];
   const PREFS_KEY = "blocks:settings";
@@ -31,6 +32,8 @@
     top: { key: null, cx: 0, cy: 0, rot: 0, flip: false, cells: emptyCells() },
     left: { key: null, cx: 0, cy: 0, rot: 0, flip: false, cells: emptyCells() },
     right: { key: null, cx: 0, cy: 0, rot: 0, flip: false, cells: emptyCells() },
+    // The dark part of the top face in the edge set (see «Set de bordes»); without one the top texture, darker, stands in.
+    rim: { key: null, cx: 0, cy: 0, rot: 0, flip: false },
     ore: { key: null, cx: 0, cy: 0, rot: 0, flip: false },   // the mineral's texture (optional)
   });
 
@@ -253,7 +256,7 @@
       this.listEl = h("div", { class: "bk-items scroll" });
       this.slotSeg = segmented({
         label: "Cara a asignar", value: "all",
-        options: [["all", "Todas"], ["top", "Arriba"], ["left", "Izq."], ["right", "Der."], ["ore", "Mineral"]],
+        options: [["all", "Todas"], ["top", "Arriba"], ["left", "Izq."], ["right", "Der."], ["ore", "Mineral"], ["rim", "Borde"]],
         onChange: (v) => { this.activeSlot = v; this.#updateSlotControls(); },
       });
       this.cellInput = h("input", { type: "number", min: 0, max: 1024, value: this.cellSize, title: "0 = la imagen entera es una cara",
@@ -791,7 +794,7 @@
         onChange: () => { this.#save(); this.#schedule(); } });
       this.panelScroll = h("div", { class: "scroll" }, shape.el, this.#extrasSection().el, this.#holesSection().el,
         stone.el, ...(this.o.grid.enabled ? [this.#gridSection().el] : []), variants.el, maskSection.el, cover.el, hair.el, light.el,
-        pixel.el, this.tintUi.el, output.el);
+        pixel.el, this.tintUi.el, this.#edgeSection().el, output.el);
       for (const sec of [maskSection, cover, hair, light, pixel]) sec.el.classList.add("adv");
       const detail = h("span");
       this.panel = h("div", { class: "bk-panel" },
@@ -835,6 +838,7 @@
 
     #listItem(key, title, sub, sheet = null) {
       const used = SLOTS.filter(([k]) => this.slots[k].key === key || (this.o.grid.enabled && this.slots[k].cells.some((c) => c?.key === key))).map(([, , c]) => h("span", { class: "swatch", style: { background: c } }));
+      if (this.slots.rim.key === key) used.push(h("span", { class: "swatch", style: { background: RIM_COLOUR } }));
       return h("div", { class: ["bk-sheet", this.pickerKey === key && "active"], onclick: () => this.#selectSource(key, sheet) },
         h("div", { class: "id" }, title, ...used), h("div", { class: "path" }, sub));
     }
@@ -918,7 +922,7 @@
         this.faceRot[k].flip.set(this.slots[k].flip);
       }
       const grid = this.o.grid.enabled;
-      this.slotInfo.replaceChildren(...[...SLOTS, ["ore", "Mineral", "#e0b040"]].map(([k, t, c]) => {
+      this.slotInfo.replaceChildren(...[...SLOTS, ["ore", "Mineral", "#e0b040"], ["rim", "Borde (set)", RIM_COLOUR]].map(([k, t, c]) => {
         const sl = this.slots[k];
         const img = sl.key ? this.images.get(sl.key) : null;
         const own = grid && sl.cells ? sl.cells.filter(Boolean).length : 0;
@@ -944,7 +948,7 @@
     /** Puts the left panel in line with the mode: the face selector in normal mode, the nine-cell pickers in grid mode. */
     #syncMode() {
       const grid = this.o.grid.enabled;
-      if (grid && this.activeSlot !== "ore") this.activeSlot = "grid";
+      if (grid && this.activeSlot !== "ore" && this.activeSlot !== "rim") this.activeSlot = "grid";
       if (!grid && this.activeSlot === "grid") this.activeSlot = "all";
       this.modeSeg.set(grid ? "grid" : "normal");
       this.slotSeg.set(this.activeSlot === "grid" ? "all" : this.activeSlot);
@@ -970,6 +974,8 @@
       });
       this.oreBtn = h("button", { class: "bk-gore", title: "La textura de la mena (opcional)",
         onclick: () => { this.activeSlot = "ore"; this.#updateSlotControls(); this.#drawPicker(); } }, "Mineral");
+      this.rimBtn = h("button", { class: "bk-gore", title: "La parte oscura de la cara de arriba en el set de bordes",
+        onclick: () => { this.activeSlot = "rim"; this.#updateSlotControls(); this.#drawPicker(); } }, "Borde (set)");
       this.cellLabel = h("div", { class: "muted bk-gcell-label" });
       this.cellRot = select({ label: "Giro", value: "0", options: [["0", "0°"], ["90", "90°"], ["180", "180°"], ["270", "270°"]],
         title: "Giro de la textura de este cuadro", onChange: (v) => this.#editCell((c) => { c.rot = Number(v); }) });
@@ -984,7 +990,7 @@
       return h("div", { class: "bk-gridbox" },
         h("div", { class: "field" }, h("label", null, "Al elegir textura"), this.scopeSeg.el),
         h("div", { class: "bk-gfaces" }, ...faces),
-        h("div", { class: "row" }, this.oreBtn, h("span", { class: "grow" })),
+        h("div", { class: "row" }, this.oreBtn, this.rimBtn, h("span", { class: "grow" })),
         this.cellLabel,
         h("div", { class: "row" }, this.cellRot.el, this.cellFlip.el),
         h("div", { class: "row bk-gact" },
@@ -1010,7 +1016,7 @@
      * ninth of the texture (a later click on another cell can bring in a different texture).
      */
     #assignGrid(key, cx, cy) {
-      if (!this.o.grid.enabled || this.activeSlot === "ore") return false;
+      if (!this.o.grid.enabled || this.activeSlot === "ore" || this.activeSlot === "rim") return false;
       const faces = this.gridScope === "all" ? SLOTS.map(([k]) => k) : [this.gridSel.face];
       for (const face of faces) {
         const sl = this.slots[face];
@@ -1060,6 +1066,7 @@
         }
       }
       this.oreBtn.classList.toggle("on", this.activeSlot === "ore");
+      this.rimBtn.classList.toggle("on", this.activeSlot === "rim");
       const c = this.slots[face].cells[cell];
       const name = SLOTS.find(([k]) => k === face)[1];
       this.cellLabel.textContent = `${name} · fila ${Math.floor(cell / 3) + 1}, columna ${(cell % 3) + 1}${c ? "" : " · usa la textura de la cara"}`;
@@ -1143,6 +1150,18 @@
         ctx.font = "bold 11px sans-serif";
         ctx.fillText(t[0], r.x * fit + 4 + n * 10, r.y * fit + 13);
       });
+      const rim = this.slots.rim;
+      if (rim.key === img.key) {
+        const r = this.#cellRect(img, rim.cx, rim.cy);
+        ctx.strokeStyle = RIM_COLOUR;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 3]);
+        ctx.strokeRect(r.x * fit + 7, r.y * fit + 7, r.w * fit - 14, r.h * fit - 14);
+        ctx.setLineDash([]);
+        ctx.fillStyle = RIM_COLOUR;
+        ctx.font = "bold 11px sans-serif";
+        ctx.fillText("B", r.x * fit + 34, r.y * fit + 13);
+      }
       // Grid mode: the cells that have a texture of their own on this sheet, numbered 1–9, and the one a click will fill.
       if (this.o.grid.enabled) {
         SLOTS.forEach(([k, t, colour]) => {
@@ -1299,6 +1318,153 @@
       this.#drawStrip();
       if (all) this.#renderVariants(tex);
       else this.#drawVariantStrip();
+      if (all && this.edgeOn?.get()) this.#renderEdgePreview();
+    }
+
+    // ── Edge set (autotile for Unity's Isometric Rule Tile) ─────────────────────────────────────────────────────────
+
+    #edgeTicket = 0;
+
+    /** The face's own texture, whatever the grid mode says (null while nothing is assigned). */
+    #plainTexture(k) {
+      const sl = this.slots[k], img = sl.key ? this.images.get(sl.key) : null;
+      return img ? E.faceTexture(img, this.#cellRect(img, sl.cx, sl.cy), sl.rot, sl.flip) : null;
+    }
+
+    /** What the 16 tiles are made of: the light and the dark part of the top, and the sides as the preview has them. */
+    #edgeParts() {
+      const tex = this.#textures();
+      if (!tex) return null;
+      const fromColors = this.o.base.mode === "color";
+      const light = fromColors ? tex.top : this.#plainTexture("top");
+      if (!light) return null;
+      const rim = fromColors ? null : this.#plainTexture("rim");
+      return { tex, light, dark: rim ?? E.shadeTexture(light, E.EDGE_SHADE) };
+    }
+
+    /** The top of one tile: the light texture, with the dark one on the thirds that look at a missing neighbour. */
+    #edgeTop(tile, parts) {
+      if (!tile.dark.length) return parts.light;
+      if (tile.dark.length === 9) return parts.dark;
+      const cells = Array.from({ length: 9 }, (_, i) => (tile.dark.includes(i) ? parts.dark : null));
+      return E.gridTexture(cells, parts.light, this.o.grid, this.o.res, 1);
+    }
+
+    #edgeRender(i, parts, piece) {
+      return this.#renderPiece({ ...parts.tex, top: this.#edgeTop(E.EDGE_SET[i], parts) }, piece);
+    }
+
+    #edgeSection() {
+      this.edgeOn = checkbox({ label: "Previsualizar el set aquí", value: false, onChange: (on) => {
+        this.edgeCanvas.hidden = !on;
+        if (on) this.#renderEdgePreview(); else this.#edgeTicket++;
+      } });
+      this.edgeRules = checkbox({ label: "Bajar también las reglas (.json)", value: true });
+      this.edgeCanvas = h("canvas", { class: "bk-edge-canvas", width: 256, height: 256, hidden: true });
+      return section({ id: "bk-edge", title: "Set de bordes · Unity" },
+        h("p", { class: "note" }, "Los 16 tiles de un autotile isométrico en una hoja 4×4, en el orden de las reglas del Isometric Rule Tile. ",
+          "En la cara de arriba, la parte clara usa la textura de «Arriba» y la oscura la de «Borde» (sin ella, la de Arriba más oscura); los lados usan Izquierda y Derecha. ",
+          "Con Mezcla 0 los bordes salen rectos."),
+        this.#slider("Mezcla", "grid.blend", 0, 20, 1, "Cubitos que se aparta cada borde entre claro y oscuro de su línea recta (0 = rectos)"),
+        this.#choice("Forma", "grid.style", [["waves", "Ondas"], ["spikes", "Goteo"], ["blocks", "Dientes"]]),
+        this.edgeOn.el, this.edgeCanvas, this.edgeRules.el,
+        h("button", { class: "primary", onclick: () => this.#exportEdgeSet() }, "Exportar set de bordes"),
+        h("button", { onclick: () => this.#exportEdgeRules() }, "Solo las reglas (.json)"));
+    }
+
+    /** The 16 tiles drawn small, one per tick so a slider never waits for them. */
+    #renderEdgePreview() {
+      if (!this.edgeCanvas) return;
+      const ticket = ++this.#edgeTicket;
+      const ctx = this.edgeCanvas.getContext("2d");
+      ctx.clearRect(0, 0, this.edgeCanvas.width, this.edgeCanvas.height);
+      const parts = this.#edgeParts(), piece = this.#previewPiece();
+      if (!parts || !piece) return;
+      const cell = this.edgeCanvas.width / 4;
+      let i = 0;
+      const next = () => {
+        if (ticket !== this.#edgeTicket || i >= 16) return;
+        try {
+          const r = this.#edgeRender(i, parts, piece);
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(this.#imageCanvas(r.color, r.size), (i % 4) * cell, Math.floor(i / 4) * cell, cell, cell);
+        } catch {
+          return;
+        }
+        i++;
+        setTimeout(next, 0);
+      };
+      setTimeout(next, 0);
+    }
+
+    /** A 4 × 4 sheet of the 16 results for one map, each tile scaled up nearest-neighbour by k. */
+    async #edgeSheet(results, key, k) {
+      const S = results[0].size, cell = S * k, W = cell * 4;
+      const out = new Uint8ClampedArray(W * W * 4);
+      results.forEach((r, i) => {
+        const src = new Uint8ClampedArray(k > 1 ? E.upscale(r[key], S, k) : r[key]);
+        const ox = (i % 4) * cell, oy = Math.floor(i / 4) * cell;
+        for (let y = 0; y < cell; y++) out.set(src.subarray(y * cell * 4, (y + 1) * cell * 4), ((oy + y) * W + ox) * 4);
+      });
+      return encodePng(W, W, out);
+    }
+
+    /** The rule of every tile as data: what Unity's neighbour arrows say, in the order of the sheet. */
+    #edgeRulesJson(cell) {
+      const word = { this: "this", not: "notThis" };
+      return JSON.stringify({
+        format: "aura-edge-set",
+        sheet: { columns: 4, rows: 4, cell, size: cell * 4, order: "de izquierda a derecha y de arriba abajo; en Unity: Slice > Grid By Cell Size" },
+        neighbors: {
+          this: "flecha verde: hay un tile del set al lado",
+          notThis: "cruz roja: no hay ninguno",
+          any: "sin marcar: da igual",
+          arrows: "UL ↖  UR ↗  LR ↘  LL ↙ (los cuatro lados del rombo)  ·  T ↑  R →  B ↓  L ← (las cuatro esquinas)",
+        },
+        darkCells: "celdas oscuras de la cara de arriba (3×3, 0 a 8): fila = de la esquina ↑ a la ←, columna = de la esquina ↑ a la →",
+        tiles: E.EDGE_SET.map((t, i) => ({
+          index: i, column: i % 4, row: Math.floor(i / 4), id: t.id, name: t.label, darkCells: t.dark,
+          rule: Object.fromEntries(Object.entries(t.rule).map(([d, v]) => [d, v ? word[v] : "any"])),
+          ...(t.note ? { note: t.note } : {}),
+        })),
+      }, null, 2);
+    }
+
+    #edgeStem() {
+      const top = this.slots.top.key ? this.images.get(this.slots.top.key) : null;
+      return `${top?.name ?? "bloque"}_set_bordes`;
+    }
+
+    async #exportEdgeRules() {
+      const cell = (this.result?.size ?? this.o.size) * this.exportScale;
+      downloadBlob(new Blob([this.#edgeRulesJson(cell)], { type: "application/json" }), `${this.#edgeStem()}.reglas.json`);
+      this.studio.setStatus("Reglas del set de bordes descargadas.", "ok");
+    }
+
+    /** One click: the 16 tiles with the chosen textures as a 4 × 4 sheet (one PNG per checked map) and their rules. */
+    async #exportEdgeSet() {
+      const parts = this.#edgeParts(), piece = this.#previewPiece();
+      if (!parts || !piece) {
+        this.studio.toast("Elige al menos la textura de Arriba.", { kind: "warn", detail: "La parte oscura usa «Borde»; sin ella, la de Arriba más oscura." });
+        return;
+      }
+      await this.studio.busy((async () => {
+        const results = [];
+        for (let i = 0; i < 16; i++) {
+          results.push(this.#edgeRender(i, parts, piece));
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        const k = this.exportScale, stem = this.#edgeStem();
+        let n = 0;
+        for (let m = 0; m < MAPS.length; m++) {
+          if (!this.mapChecks[m].get()) continue;
+          const [key, suffix] = MAPS[m];
+          downloadBlob(await this.#edgeSheet(results, key, k), `${stem}${suffix}${k > 1 ? "@" + k + "x" : ""}.png`);
+          n++;
+        }
+        if (this.edgeRules.get()) downloadBlob(new Blob([this.#edgeRulesJson(results[0].size * k)], { type: "application/json" }), `${stem}.reglas.json`);
+        this.studio.setStatus(n ? `Set de bordes: ${n} hoja(s) de 16 tiles de ${results[0].size * k} px${this.edgeRules.get() ? " y las reglas" : ""}.` : "Marca qué mapas descargar.", n ? "ok" : "warn");
+      })());
     }
 
     #renderVariants(tex) {
