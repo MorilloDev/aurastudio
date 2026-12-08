@@ -114,8 +114,8 @@
       // Colour: the texture of the face it grows out of, read where that face would carry on under each point of the
       // strand (wrapped), the same way the edge masks are painted, so a strand never stands out from its face.
       const colorAt = (q) => {
-        const [name, u, v] = V.uvAt([q[0] + 0.5, q[1] + 0.5, q[2] / H], g.texDir);
-        return tex[name].color(u, v);
+        const [name, u, v, ru, rv] = V.uvAt([q[0] + 0.5, q[1] + 0.5, q[2] / H], g.texDir);
+        return tex[name].color(u, v, ru, rv);
       };
       if (colorAt(root)[3] < 8) continue;
       const face = g.face === "TOP" ? FACE.TOP : g.face === "LEFT" ? FACE.LEFT

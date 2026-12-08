@@ -348,9 +348,14 @@
       }
       return row * 3 + col;
     };
+    // (u, v) are wrapped into the face, so the pattern of a tongue carries on; (ru, rv) are the same point before the wrap.
+    // Which cell it belongs to goes by the unwrapped point, held at the face's edge: a tongue or a hair that sticks out of
+    // an edge, or a cover that bends over one, keeps the texture of the cell it grows from instead of wrapping round to
+    // the cell on the opposite side of the face.
+    const edge = (x) => (x < 0 ? 0 : x > 1 - 1e-6 ? 1 - 1e-6 : x);
     return {
       cells: tex, cellAt, w: 16, h: 16,
-      color(u, v) { return tex[cellAt(u, v)].color(u, v); },
+      color(u, v, ru, rv) { return tex[cellAt(edge(ru ?? u), edge(rv ?? v))].color(u, v); },
     };
   }
 
@@ -428,7 +433,7 @@
       let lp = tf.texLocal(up);
       if (o.uvMode === "fit") lp = lp.map((v, a) => (v - fitLo[a]) / Math.max(1e-6, fitHi[a] - fitLo[a]));
       const [name, u, v] = localUV(lp, tf.texDir(wd));
-      return [name, wrap01(u), wrap01(v)];
+      return [name, wrap01(u), wrap01(v), u, v];
     };
 
     const spriteFits = (i, j, k) => {
@@ -916,12 +921,13 @@
               : [(hit.i + 1) * V.vx + drop, p[1] + 0.5, topZ / H];
           }
         }
-        let [name, u, v] = V.uvAt(unit, texDir);
+        let [name, u, v, ru, rv] = V.uvAt(unit, texDir);
         if (slope) {
           [name, u, v] = slopeUV(slope.part, slope.con, V.tf.toLocal(unit));
           u = u - Math.floor(u); v = v - Math.floor(v);
+          ru = u; rv = v;
         }
-        let texel = tex[name].color(u, v);
+        let texel = tex[name].color(u, v, ru, rv);
         if (texel[3] < 8) continue;
         if (o.ore.enabled) {
           // The voxel's centre, not the pixel's point: the mineral comes in whole voxels, like the rest of the piece.
