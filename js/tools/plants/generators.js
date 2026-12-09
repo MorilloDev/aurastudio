@@ -973,7 +973,7 @@
   // Variety presets: picking one sets the plant's shape and its own colours, which stay editable afterwards. A type
   // with presetParam also applies the preset named like that option's value when the option changes (a flower's head).
   const PRESETS = {};
-  const CATEGORIES = [["herbs", "Hierbas y flores"], ["crops", "Cultivos"], ["water", "Agua"], ["fungi", "Hongos, rocas y cristales"], ["climbers", "Trepadoras y colgantes"]];
+  const CATEGORIES = [["trees", "Árboles"], ["herbs", "Hierbas y flores"], ["crops", "Cultivos"], ["leaves", "Hojas y semillas"], ["water", "Agua"], ["fungi", "Hongos, rocas y cristales"], ["climbers", "Trepadoras y colgantes"]];
 
   /** Adds a plant type (used by generators-more.js). */
   function register(key, def, gen, presets = null) {
