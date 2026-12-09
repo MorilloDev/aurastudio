@@ -33,7 +33,7 @@
    */
   function buildTrunk(mb, p, r, pos) {
     const H = Aura.blockEngine.BLOCK_HEIGHT;
-    const height = Math.max(0.4, vary(r, p.trunkHeight, p.heightVariation)) * H;
+    const height = Math.max(0.4, vary(r, p.trunkHeight, p.heightVariation ?? 0)) * H;
     const lean = r.uniform(-p.trunkLean, p.trunkLean);
     const leanA = r.uniform(0, 2 * Math.PI);
     const leanDir = [Math.cos(leanA), Math.sin(leanA), 0];
@@ -352,6 +352,7 @@
       separation: 1.2,
       positionJitter: 0.15,
       sizeVariation: 0.12,
+      heightVariation: 0.12,
       scale: 1,
       segments: 6,
       tubeSides: 6,

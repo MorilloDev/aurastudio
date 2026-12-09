@@ -864,8 +864,12 @@
     if (!p.multipart) return 1;
     if (p.cells > 0) return p.cells;
     let top = 0;
-    for (let j = 2; j < pos.length; j += 3) top = Math.max(top, pos[j]);
-    return Math.max(1, Math.min(4, Math.ceil((top - 1e-4) / H)));
+    for (let j = 2; j < pos.length; j += 3) {
+      const z = pos[j];
+      if (Number.isFinite(z)) top = Math.max(top, z);
+    }
+    const n = Math.ceil((top - 1e-4) / H);
+    return Math.max(1, Math.min(4, Number.isFinite(n) ? n : 1));
   }
 
   /** Where this plant lives: the panel's choice, or for "Automático" the type's own habitat. */

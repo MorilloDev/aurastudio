@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aura Studio</title>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/blocks.css">
+<link rel="stylesheet" href="css/create.css">
+<link rel="stylesheet" href="css/atlas.css">
+<link rel="stylesheet" href="css/biomes.css">
+<link rel="stylesheet" href="css/structures.css">
+<link rel="stylesheet" href="css/recipes.css">
+<link rel="stylesheet" href="css/particles.css">
+<link rel="stylesheet" href="css/doctor.css">
+<link rel="stylesheet" href="css/studio-fit.css">
+</head>
+<body>
+<div id="app"></div>
+
+<!-- Order matters: each file uses what the files above it put on window.Aura. -->
+<!-- Core, shared by every tool. -->
+<script src="js/core/dom.js"></script>
+<script src="js/core/emitter.js"></script>
+<script src="js/core/storage.js"></script>
+<script src="js/core/history.js"></script>
+<script src="js/core/fs.js"></script>
+<script src="js/core/vfs.js"></script>
+<script src="js/core/project.js"></script>
+<script src="js/core/lang.js"></script>
+<script src="js/core/jsonc.js"></script>
+<script src="js/core/png.js"></script>
+<script src="js/core/viewport.js"></script>
+<script src="js/core/ui/toast.js"></script>
+<script src="js/core/ui/dialog.js"></script>
+<script src="js/core/ui/commands.js"></script>
+<script src="js/core/ui/controls.js"></script>
+<script src="js/core/ui/picker.js"></script>
+<script src="js/core/dataindex.js"></script>
+<script src="js/core/studio.js"></script>
+
+<!-- Tools. -->
+<script src="js/tools/shared/sheets.js"></script>
+<script src="js/tools/shared/mgcb.js"></script>
+<script src="js/tools/shared/cells.js"></script>
+<script src="js/tools/shared/tint.js"></script>
+<script src="js/tools/shared/tintpanel.js"></script>
+<script src="js/tools/shared/context.js"></script>
+<script src="js/tools/blocks/shapes.js"></script>
+<script src="js/tools/blocks/engine.js"></script>
+<script src="js/tools/blocks/hair.js"></script>
+<script src="js/tools/blocks/tool.js"></script>
+<script src="js/tools/plants/mesh.js"></script>
+<script src="js/tools/plants/generators.js"></script>
+<script src="js/tools/plants/generators-more.js"></script>
+<script src="js/tools/plants/generators-leaves.js"></script>
+<script src="js/tools/plants/generators-crops.js"></script>
+<script src="js/tools/plants/raster.js"></script>
+<script src="js/tools/plants/tool.js"></script>
+<script src="js/tools/composer/tool.js"></script>
+<script src="js/tools/create/tool.js"></script>
+<script src="js/tools/atlas/tiles.js"></script>
+<script src="js/tools/atlas/layout.js"></script>
+<script src="js/tools/atlas/layers.js"></script>
+<script src="js/tools/atlas/preview.js"></script>
+<script src="js/tools/atlas/icons.js"></script>
+<script src="js/tools/atlas/tool.js"></script>
+<script src="js/tools/biomes/model.js"></script>
+<script src="js/tools/biomes/cave.js"></script>
+<script src="js/tools/shared/ao.js"></script>
+<script src="js/tools/shared/voxel3d.js"></script>
+<script src="js/tools/structures/gen.js"></script>
+<script src="js/tools/biomes/scene.js"></script>
+<script src="js/tools/biomes/tool.js"></script>
+<script src="js/tools/structures/tiles.js"></script>
+<script src="js/tools/structures/model.js"></script>
+<script src="js/tools/structures/shapes.js"></script>
+<script src="js/tools/structures/connect.js"></script>
+<script src="js/tools/structures/iso.js"></script>
+<script src="js/tools/structures/tool.js"></script>
+<script src="js/tools/recipes/model.js"></script>
+<script src="js/tools/recipes/tool.js"></script>
+<script src="js/tools/particles/demo-data.js"></script>
+<script src="js/tools/particles/model.js"></script>
+<script src="js/tools/particles/tool.js"></script>
+
+<script src="js/tools/doctor/tool.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
