@@ -23,7 +23,8 @@
   const TIERS = ["crude_", "sturdy_", "mastered_"];
   const SMALL_GROUP = 3;
   const SAND_ORDER = ["", "toasted", "red", "white", "black"];
-  const BIG = [/^(compact_)?((black|red|white|toasted)_)?(cobble)?sand$/, /^wood_/, /^station_/];
+  const SANDS = /^(compact_)?((black|red|white|toasted)_)?(sand|cobblesand|sandstone)$/;
+  const BIG = [SANDS, /^wood_/, /^station_/];
 
   // Longest first: "oak_trapdoor" must not be read as a door.
   const FAMILY_SUFFIX = [
@@ -90,8 +91,8 @@
     const small = (material) => (size.get(material) < SMALL_GROUP && !BIG.some((pattern) => pattern.test(material)) ? 1 : 0);
     // Inside the sands, colour first and then what was done to it.
     const sandRank = (material) => {
-      const m = /^(compact_)?((black|red|white|toasted)_)?(cobble)?sand$/.exec(material);
-      return m ? SAND_ORDER.indexOf(m[3] ?? "") * 3 + (m[1] ? 2 : m[4] ? 1 : 0) : 0;
+      const m = SANDS.exec(material);
+      return m ? SAND_ORDER.indexOf(m[3] ?? "") * 4 + (m[4] === "sandstone" ? 3 : m[1] ? 2 : m[4] === "cobblesand" ? 1 : 0) : 0;
     };
 
     // Sands, woods and crafting stations sit together, where the first of their kind appeared.
