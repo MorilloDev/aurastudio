@@ -1558,6 +1558,14 @@
     /** Groups the sheet by material and family, moves the pixels and the JSON together, and resizes to fit. */
     async #reorganize() {
       if (!this.img || !this.sheet) return;
+      // A file that did not parse has references nobody can move: reorganizing would leave it pointing at old cells.
+      const broken = this.docs.filter((d) => d.error);
+      if (broken.length) {
+        this.studio.toast("Hay JSON que no se pueden leer.", {
+          kind: "warn", detail: `Arregla ${broken.map((d) => d.name).join(", ")} antes de reorganizar.`,
+        });
+        return;
+      }
       const { w, h } = this.grid;
       const odd = this.#sheetRefs.find((r) => r.tw !== w || r.th !== h);
       if (odd) {
@@ -1574,7 +1582,10 @@
       const used = new Set(this.#sheetRefs.flatMap((r) => this.#cellsOf(r).map((c) => ck(...c))));
       const orphans = [...this.#artCells].filter((k) => !used.has(k)).map(pk);
       const plan = Aura.atlasLayout.plan({ refs: this.#sheetRefs, idOf: T.tileId, cell: { w, h }, orphans });
-      if (!plan) return;
+      if (!plan) {
+        this.studio.toast("No cabe en una textura.", { kind: "warn", detail: "Esta hoja tiene demasiadas celdas para reorganizarla." });
+        return;
+      }
 
       const newW = plan.cols * w, newH = plan.rows * h;
       const moved = plan.moves.filter((m) => m.from[0] !== m.to[0] || m.from[1] !== m.to[1]).length;

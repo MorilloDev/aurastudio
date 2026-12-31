@@ -400,6 +400,8 @@
   /** Called after a save: what the file says now is what it holds. */
   function markCoordsSaved(doc, text) {
     attachSpans(doc, text);
+    // Without this, undoing after a save looked like "no change": the image was written back and the JSON was not.
+    doc.baseline = serialize(doc);
   }
 
   function serialize(doc) {

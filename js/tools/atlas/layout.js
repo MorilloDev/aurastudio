@@ -117,7 +117,7 @@
    * Lays the runs out in a grid `cols` wide. Each material starts a row; a run that would straddle two rows is pushed
    * to the next one, unless it is longer than a whole row. Returns { rows, places: Map(run → [[x, y], …]) }.
    */
-  function place(ordered, cols) {
+  function place(ordered, cols, breakAt = SMALL_GROUP) {
     const places = new Map();
     let x = 0, y = 0, material = null;
     const size = new Map();
@@ -125,7 +125,7 @@
 
     for (const run of ordered) {
       // Every family starts its own row; a handful of cells just follows the one before it.
-      const own = size.get(run.material) >= SMALL_GROUP || size.get(material) >= SMALL_GROUP;
+      const own = size.get(run.material) >= breakAt || size.get(material) >= breakAt;
       if (material !== null && run.material !== material && x && own) { x = 0; y++; }
       material = run.material;
       // A run that fits in a row gets a whole one rather than being split; one longer than a row is going to span
@@ -148,13 +148,13 @@
    * The width that leaves the sheet nearest to square, among those that fit. cell: { w, h } in pixels.
    * extra = cells that have art but no reference, parked at the end.
    */
-  function bestFit(ordered, cell, extra = 0, maxPx = MAX_PX) {
+  function bestFit(ordered, cell, extra = 0, maxPx = MAX_PX, breakAt = SMALL_GROUP) {
     const total = ordered.reduce((n, r) => n + r.refs.length, 0) + extra;
     if (!total) return null;
     let best = null;
 
     for (let cols = 1; cols * cell.w <= maxPx; cols++) {
-      const { rows } = place(ordered, cols);
+      const { rows } = place(ordered, cols, breakAt);
       const all = rows + Math.ceil(extra / cols);
       if (all * cell.h > maxPx) continue;
       const w = cols * cell.w, h = all * cell.h;
@@ -191,12 +191,19 @@
     const sizes = new Map();
     for (const run of ordered) sizes.set(run.material, (sizes.get(run.material) ?? 0) + run.refs.length);
     const wide = Math.min(WIDE_COLS, Math.floor(MAX_PX / cell.w), Math.max(8, ...sizes.values()));
-    const sized = (n) => ({ cols: n, rows: place(ordered, n).rows + Math.ceil(orphans.length / n) });
-    let fit = sized(cols ?? wide);
-    if (!cols && fit.rows * cell.h > MAX_PX) fit = bestFit(ordered, cell, orphans.length);
+    // A sheet with hundreds of one-off pieces cannot give each name its own row: the smallest groups then share rows,
+    // still in the same order, until it fits in a texture.
+    let fit = null, breakAt = SMALL_GROUP;
+    for (const limit of [SMALL_GROUP, 6, 12, Infinity]) {
+      const sized = (n) => ({ cols: n, rows: place(ordered, n, limit).rows + Math.ceil(orphans.length / n) });
+      fit = sized(cols ?? wide);
+      if (!cols && fit.rows * cell.h > MAX_PX) fit = bestFit(ordered, cell, orphans.length, MAX_PX, limit);
+      breakAt = limit;
+      if (fit) break;
+    }
     if (!fit) return null;
 
-    const { places } = place(ordered, fit.cols);
+    const { places } = place(ordered, fit.cols, breakAt);
     const moves = [], bands = [], dest = new Map();
     let lastMaterial = null;
 
