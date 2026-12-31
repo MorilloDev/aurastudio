@@ -290,6 +290,7 @@
     #hover = null;
     #drag = null;
     #sheetRefs = [];
+    #groups = { cells: new Map(), groups: [] };
     #cellRefs = new Map();
     #artCells = new Set();
     #pendingDestWrites = []; // hojas destino pendientes de guardar tras mover celdas
@@ -301,6 +302,7 @@
       this.studio = studio;
       this.showMarks = prefs.get("atlas:marks", true);
       this.showCoords = prefs.get("atlas:coords", false);
+      this.showGroups = prefs.get("atlas:groups", true);
       // Moves and swaps carry only the pixels: no tile or item JSON is rewritten. Off by default — following the art is
       // what keeps sprites and data in step; this is for re-arranging what is drawn without touching what uses it.
       this.pixelsOnly = prefs.get("atlas:pixelsOnly", false);
@@ -403,6 +405,9 @@
         onclick: () => this.#toggleMarks() }, "Marcas");
       this.coordsBtn = h("button", { class: this.showCoords ? "on" : "", title: "Coordenadas [x, y] de cada celda, como van en el JSON (C)",
         onclick: () => this.#toggleCoords() }, "Coords");
+      this.groupsBtn = h("button", { class: this.showGroups ? "on" : "",
+        title: "Marca cada familia de tiles (arena, arena negra, cada madera, cada piedra…) según su JSON (G)",
+        onclick: () => this.#toggleGroups() }, "Grupos");
       this.pixelsBtn = h("button", { class: this.pixelsOnly ? "on" : "",
         title: "Solo píxeles: mover e intercambiar celdas sin cambiar las coordenadas de los JSON (P)",
         onclick: () => this.#togglePixelsOnly() }, "Solo píxeles");
@@ -414,7 +419,7 @@
       this.viewEl = h("div", { class: "at-view" }, this.canvas, this.banner);
       const stage = h("div", { class: "at-stage" },
         h("div", { class: "at-toolbar" },
-          this.viewSeg, this.marksBtn, this.coordsBtn, this.pixelsBtn,
+          this.viewSeg, this.marksBtn, this.coordsBtn, this.groupsBtn, this.pixelsBtn,
           h("button", { title: "Ver la hoja entera (F)", onclick: () => this.#fit() }, "Encajar"),
           h("button", { title: "Agrupar por material y familia, y ajustar el tamaño de la hoja",
             onclick: () => this.#reorganize() }, "Reorganizar"),
@@ -532,11 +537,54 @@
         : "Mover lleva las coordenadas de los JSON con el arte.", this.pixelsOnly ? "warn" : "ok");
     }
 
+    #toggleGroups() {
+      this.showGroups = !this.showGroups;
+      prefs.set("atlas:groups", this.showGroups);
+      this.groupsBtn.classList.toggle("on", this.showGroups);
+      this.#draw();
+    }
+
     #toggleCoords() {
       this.showCoords = !this.showCoords;
       prefs.set("atlas:coords", this.showCoords);
       this.coordsBtn.classList.toggle("on", this.showCoords);
       this.#draw();
+    }
+
+    // Each family of tiles gets a tint, a border round its outside edge and its name, all read from the JSON: nothing
+    // in the sheet or the files changes. Item sheets have no families.
+    #drawGroups(g, rect, cw) {
+      const { cells, groups } = this.#groups;
+      for (const group of groups) {
+        g.fillStyle = `hsla(${group.hue},80%,60%,.10)`;
+        for (const [x, y] of group.cells) g.fillRect(...rect(x, y));
+        g.strokeStyle = `hsla(${group.hue},85%,65%,.95)`;
+        g.lineWidth = 2;
+        g.beginPath();
+        for (const [x, y] of group.cells) {
+          const [rx, ry, rw, rh] = rect(x, y);
+          const edge = (dx, dy, x0, y0, x1, y1) => {
+            if (cells.get(ck(x + dx, y + dy)) !== group) { g.moveTo(x0, y0); g.lineTo(x1, y1); }
+          };
+          edge(0, -1, rx, ry + 1, rx + rw, ry + 1);
+          edge(0, 1, rx, ry + rh - 1, rx + rw, ry + rh - 1);
+          edge(-1, 0, rx + 1, ry, rx + 1, ry + rh);
+          edge(1, 0, rx + rw - 1, ry, rx + rw - 1, ry + rh);
+        }
+        g.stroke();
+      }
+      if (cw < 18) return;
+      g.font = "600 11px system-ui, sans-serif";
+      g.textBaseline = "bottom";
+      for (const group of groups) {
+        const [x, y] = group.cells[0];
+        const [rx, ry, , rh] = rect(x, y);
+        const w = g.measureText(group.label).width + 8;
+        g.fillStyle = `hsla(${group.hue},60%,22%,.92)`;
+        g.fillRect(rx + 2, ry + rh - 16, w, 14);
+        g.fillStyle = "#fff";
+        g.fillText(group.label, rx + 6, ry + rh - 3);
+      }
     }
 
     // "x,y" in each cell's corner. Brighter where the cell has art or a tile points at it; below ~26 px a label would
@@ -661,6 +709,26 @@
       for (let y = 0; y < this.rows; y++) {
         for (let x = 0; x < this.cols; x++) if (this.img.hasArt(x * w, y * h, w, h)) this.#artCells.add(ck(x, y));
       }
+      this.#indexGroups();
+    }
+
+    /** Which family each referenced cell belongs to; a cell two tiles share stays with the first one. */
+    #indexGroups() {
+      const cells = new Map(), byKey = new Map();
+      for (const r of this.#sheetRefs) {
+        if (T.isItemDoc(r.doc)) continue;
+        const { key, label } = Aura.tileGroups.tileGroup(r.tile);
+        for (const [x, y] of this.#cellsOf(r)) {
+          if (cells.has(ck(x, y))) continue;
+          let group = byKey.get(key);
+          // The golden angle keeps neighbouring families apart in colour.
+          if (!group) byKey.set(key, (group = { label, hue: Math.round(byKey.size * 137.5) % 360, cells: [] }));
+          group.cells.push([x, y]);
+          cells.set(ck(x, y), group);
+        }
+      }
+      for (const group of byKey.values()) group.cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+      this.#groups = { cells, groups: [...byKey.values()] };
     }
 
     #cellsOf(ref) {
@@ -745,6 +813,7 @@
         }
       }
 
+      if (this.showGroups) this.#drawGroups(g, rect, cw);
       if (this.showCoords) this.#drawCoords(g, rect, cw);
 
       // The open tile's cells.
@@ -3208,6 +3277,7 @@
         { id: "atlas.fit", title: "Ver la hoja entera", group: "Atlas", keys: ["F"], enabled: has, run: () => this.#fit() },
         { id: "atlas.marks", title: "Mostrar/ocultar marcas", group: "Atlas", keys: ["M"], enabled: has, run: () => this.#toggleMarks() },
         { id: "atlas.coords", title: "Mostrar/ocultar coordenadas", group: "Atlas", keys: ["C"], enabled: has, run: () => this.#toggleCoords() },
+        { id: "atlas.groups", title: "Mostrar/ocultar familias de tiles", group: "Atlas", keys: ["G"], enabled: has, run: () => this.#toggleGroups() },
         { id: "atlas.pixelsOnly", title: "Solo píxeles (mover sin cambiar los JSON)", group: "Atlas", keys: ["P"], enabled: has, run: () => this.#togglePixelsOnly() },
         { id: "atlas.all", title: "Seleccionar todo el arte", group: "Atlas", keys: ["Ctrl+A"], enabled: has, run: () => this.#select([...this.#artCells].map(pk)) },
         { id: "atlas.left", title: "Mover selección a la izquierda", group: "Atlas", keys: ["ArrowLeft"], enabled: sel, hidden: true, run: arrow(-1, 0) },

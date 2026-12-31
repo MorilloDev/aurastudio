@@ -173,7 +173,7 @@
           const lines = [];
           if (u.asOutput.length) lines.push(`Lo hacen: ${u.asOutput.map((r) => `${r.station}/${r.id}${r.minTier !== "crude" ? ` (${r.minTier})` : ""}`).join(", ")}`);
           if (u.asIngredient.length) lines.push(`Entra en: ${u.asIngredient.map((r) => `${r.station}/${r.id}`).join(", ")}`);
-          if (u.drops.length) lines.push(`Lo sueltan: ${u.drops.map((d) => d.species).join(", ")}`);
+          if (u.drops.length) lines.push(`Lo sueltan: ${u.drops.map((d) => d.species ?? d.file.split("/").pop()).join(", ")}`);
           if (u.brokenFrom.length) lines.push(`Sale al romper: ${u.brokenFrom.map((d) => d.tile).join(", ")}`);
           if (u.placesTile) lines.push(`Coloca el tile: ${u.placesTile}`);
           if (u.placedBy.length) lines.push(`Lo coloca el item: ${u.placedBy.join(", ")}`);

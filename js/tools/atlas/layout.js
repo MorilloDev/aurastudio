@@ -6,7 +6,7 @@
 // Cells are all the same size, so this is not rectangle packing: nothing is gained by a clever packer, and a plain
 // grid wastes only the tail of a row. What is worth deciding is the *order* and the *shape*:
 //
-//   · One band per material, each starting on a fresh row, so a material is a block you can find by eye.
+//   · One band per family (tile-groups.js), each starting on a fresh row, so a family is a block you can find by eye.
 //   · Inside a band, families in a fixed order (block, log, slab, stairs, fence, door, ladder, leaves…), and inside a
 //     family every cell of a tile together, in the order the tile lists them. A flight of stairs and its bends end up
 //     side by side, and so do a slab and its vertical halves.
@@ -19,6 +19,9 @@
 // game resizes to one anyway.
 (function (Aura) {
   const MAX_PX = 4096;
+  const WIDE_COLS = 32;
+  const TIERS = ["crude_", "sturdy_", "mastered_"];
+  const BIG = [/(^|_)sand$/, /^wood_/, /^station_/];
 
   // Longest first: "oak_trapdoor" must not be read as a door.
   const FAMILY_SUFFIX = [
@@ -62,11 +65,15 @@
    */
   function runs(refs, idOf) {
     const byTile = new Map();
+    const tierRank = (id) => { const i = TIERS.findIndex((t) => id.includes(t)); return i < 0 ? 1 : i * 2; };
+    const kindOf = (id) => id.replace(/(crude|sturdy|mastered|elegant)_/, "");
     for (const ref of refs) {
       let run = byTile.get(ref.tile);
       if (!run) {
         const { material, family } = classify(idOf(ref.tile));
-        run = { material, family, tile: ref.tile, refs: [] };
+        // Item sheets keep the old reading; tiles go by the family their JSON puts them in.
+        const group = ref.doc?.kind === "items" ? null : Aura.tileGroups?.tileGroup(ref.tile);
+        run = { material: group?.key ?? material, family, tile: ref.tile, refs: [] };
         byTile.set(ref.tile, run);
       }
       run.refs.push(ref);
@@ -76,10 +83,19 @@
     const materials = [];
     for (const run of byTile.values()) if (!materials.includes(run.material)) materials.push(run.material);
 
-    return [...byTile.values()].sort((a, b) =>
-      materials.indexOf(a.material) - materials.indexOf(b.material) ||
-      familyRank(a.family) - familyRank(b.family) ||
-      String(idOf(a.tile)).localeCompare(String(idOf(b.tile))));
+    // Sands, woods and crafting stations sit together, where the first of their kind appeared.
+    const anchor = (material) => {
+      const big = BIG.find((pattern) => pattern.test(material));
+      return materials.indexOf(big ? materials.find((m) => big.test(m)) : material);
+    };
+
+    return [...byTile.values()].sort((a, b) => {
+      const ia = String(idOf(a.tile)), ib = String(idOf(b.tile));
+      return anchor(a.material) - anchor(b.material) ||
+        materials.indexOf(a.material) - materials.indexOf(b.material) ||
+        familyRank(a.family) - familyRank(b.family) ||
+        kindOf(ia).localeCompare(kindOf(ib)) || tierRank(ia) - tierRank(ib) || ia.localeCompare(ib);
+    });
   }
 
   /**
@@ -88,14 +104,11 @@
    */
   function place(ordered, cols) {
     const places = new Map();
-    const bandSize = new Map();
-    for (const run of ordered) bandSize.set(run.material, (bandSize.get(run.material) ?? 0) + run.refs.length);
     let x = 0, y = 0, material = null;
 
     for (const run of ordered) {
-      // A material starts its own row, so a band is a block you can find by eye — unless the whole of it still fits in
-      // what is left of this one. Otherwise every mushroom with a single block would cost a row of its own.
-      if (material !== null && run.material !== material && x && bandSize.get(run.material) > cols - x) { x = 0; y++; }
+      // Every family starts its own row.
+      if (material !== null && run.material !== material && x) { x = 0; y++; }
       material = run.material;
       // A run that fits in a row gets a whole one rather than being split; one longer than a row is going to span
       // rows whatever is done with it, so it starts where the last one left off instead of wasting the tail.
@@ -156,8 +169,13 @@
       return true;
     });
     const ordered = runs(first, idOf);
-    const fit = cols ? { cols, rows: place(ordered, cols).rows + Math.ceil(orphans.length / cols) }
-                     : bestFit(ordered, cell, orphans.length);
+    // Wide enough for a family to read in one or two lines; squarer only if that would not fit in a texture.
+    const sizes = new Map();
+    for (const run of ordered) sizes.set(run.material, (sizes.get(run.material) ?? 0) + run.refs.length);
+    const wide = Math.min(WIDE_COLS, Math.floor(MAX_PX / cell.w), Math.max(8, ...sizes.values()));
+    const sized = (n) => ({ cols: n, rows: place(ordered, n).rows + Math.ceil(orphans.length / n) });
+    let fit = sized(cols ?? wide);
+    if (!cols && fit.rows * cell.h > MAX_PX) fit = bestFit(ordered, cell, orphans.length);
     if (!fit) return null;
 
     const { places } = place(ordered, fit.cols);

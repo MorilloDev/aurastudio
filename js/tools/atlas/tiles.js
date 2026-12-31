@@ -456,6 +456,9 @@
     if (Array.isArray(tile.flow)) {
       for (const f of tile.flow) if (f && typeof f === "object") out.push({ owner: f, where: `flujo '${f.name ?? f.id ?? "?"}'` });
     }
+    if (Array.isArray(tile.layers)) {
+      for (const l of tile.layers) if (l && typeof l === "object") out.push({ owner: l, where: `capa ${l.id ?? l.height}` });
+    }
     const double = tile.storage?.double;
     if (double && typeof double === "object" && Array.isArray(double.parts)) {
       for (const p of double.parts) if (p && typeof p === "object") out.push({ owner: p, where: "cofre doble " + offset(p) });
@@ -481,6 +484,12 @@
           const c = tile.iconCoord;
           if (isCoord(c)) refs.push({ doc, tile, owner: tile, where: "", state: "icon", side: "front", coord: c, sheet, tw, th });
           continue;
+        }
+        // A mine rail lists its bends as bare cells.
+        if (Array.isArray(tile.track)) {
+          tile.track.forEach((c, i) => {
+            if (isCoord(c)) refs.push({ doc, tile, owner: tile, where: `vía ${i + 1}`, state: "default", side: "front", coord: c, sheet, tw, th });
+          });
         }
         for (const { owner, where } of artOwners(tile)) {
           const art = owner.art;

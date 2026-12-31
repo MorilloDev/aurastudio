@@ -18,7 +18,7 @@
   /** Every item an ingredient accepts: the item itself plus its "or" alternatives. */
   function ingredientItems(ing) {
     if (!ing || typeof ing !== "object") return [];
-    const out = ing.item ? [ing.item] : [];
+    const out = typeof ing.item === "string" ? [ing.item] : [];
     if (Array.isArray(ing.or)) out.push(...ing.or.filter((x) => typeof x === "string"));
     return out;
   }
@@ -31,6 +31,7 @@
       else if (o && typeof o === "object" && o.item) out.push(o.item);
     };
     take(recipe.output);
+    take(recipe.result);
     for (const by of recipe.byproducts ?? []) take(by);
     return out;
   }
@@ -83,7 +84,9 @@
       if (Array.isArray(doc?.items)) return this.#takeItems(path, doc);
       if (lower.includes("/crafting/")) return this.#takeRecipes(path, doc);
       if (lower.includes("/lang/")) return this.#takeLang(path, doc);
-      if (lower.includes("species")) return this.#takeSpecies(path, doc);
+      if (lower.includes("species")) this.#takeSpecies(path, doc);
+      // Chests, traders, fishing, slimes and foes hand items out too, each in its own shape.
+      if (/(loot|trade|fishing|slime_types|foes)[^/]*\.json$|\/(fishing|foes)\//.test(lower)) this.#takeSources(path, doc);
     }
 
     #takeTiles(path, doc) {
@@ -105,12 +108,15 @@
         for (const drop of tile.drops ?? []) {
           if (drop?.item) this.drops.push({ tile: tile.id, item: String(drop.item).replace(/^[^:]+:/, ""), file: path });
         }
-        this.tiles.set(tile.id, { id: tile.id, tile, file: path, sheetId: doc.sheetId, cells });
+        // A tile that lists no drops gives back the item that shares its name.
+        if (!tile.drops) this.drops.push({ tile: tile.id, item: tile.id, file: path });
+        this.tiles.set(tile.id, { id: tile.id, tile, file: path, sheetId: tile.sheetId ?? doc.sheetId, cells });
 
         // Colour variants are tiles the game makes at load time from one entry. They are real ids that items and
         // recipes point at, so they belong in the index or every one of them looks like a broken reference.
         for (const variant of tile.colorVariants ?? []) {
           if (!variant?.id) continue;
+          if (!tile.drops) this.drops.push({ tile: variant.id, item: variant.id, file: path });
           this.tiles.set(variant.id, {
             id: variant.id, tile: { ...tile, ...variant }, file: path, sheetId: doc.sheetId, cells,
             variantOf: tile.id,
@@ -122,7 +128,7 @@
     #takeItems(path, doc) {
       for (const item of doc.items) {
         if (!item?.id) continue;
-        this.items.set(item.id, { id: item.id, item, file: path, sheetId: doc.sheetId, icon: item.iconCoord ?? null });
+        this.items.set(item.id, { id: item.id, item, file: path, sheetId: item.sheetId ?? doc.sheetId, icon: item.iconCoord ?? null });
       }
     }
 
@@ -133,6 +139,10 @@
         if (!recipe || typeof recipe !== "object" || Array.isArray(recipe)) continue;
         const needs = [];
         for (const ing of recipe.ingredients ?? []) needs.push(...ingredientItems(ing));
+        // Furnaces and the like name a single "input" instead of a list.
+        if (typeof recipe.input === "string") needs.push(recipe.input);
+        else needs.push(...ingredientItems(recipe.input));
+        if (typeof recipe.input2 === "string") needs.push(recipe.input2);
         const gives = outputItems(recipe);
         if (!needs.length && !gives.length) continue;
         this.recipes.push({
@@ -161,6 +171,20 @@
           if (drop?.item) this.loot.push({ species, item: drop.item, file: path });
         }
       }
+    }
+
+    /** Every "item" (or list of item names) found anywhere in a file that gives items away. */
+    #takeSources(path, doc) {
+      const walk = (node) => {
+        if (Array.isArray(node)) return node.forEach(walk);
+        if (!node || typeof node !== "object") return;
+        for (const [key, value] of Object.entries(node)) {
+          if ((key === "item" || key === "output" || key === "fish") && typeof value === "string") {
+            this.loot.push({ item: value.replace(/^[^:]+:/, ""), file: path });
+          } else walk(value);
+        }
+      };
+      walk(doc);
     }
 
     /** Sheet sizes, so an iconCoord can be checked against the picture it points at. */
@@ -289,7 +313,8 @@
         if (/^test_/.test(item.id)) continue;
         const u = ix.uses(item.id);
         const gettable = u.asOutput.length || u.drops.length || u.brokenFrom.length;
-        if (!gettable && !FOUND_NOT_MADE.test(item.id)) add("aviso", `${item.file} · ${item.id}`, "no se obtiene de nada: ni receta, ni botín, ni romper un tile");
+        // The creative-only blocks are meant to be out of reach in survival.
+        if (!gettable && !FOUND_NOT_MADE.test(item.id) && !/creative_blocks\.json$/.test(item.file)) add("aviso", `${item.file} · ${item.id}`, "no se obtiene de nada: ni receta, ni botín, ni romper un tile");
         if (!u.asIngredient.length && !item.item.tile && !item.item.equipSlot && !item.item.ammo
             && item.item.itemType === "Material") {
           add("aviso", `${item.file} · ${item.id}`, "ninguna receta lo usa");
