@@ -1,7 +1,8 @@
 "use strict";
-// Draws Medieval.png / Medieval_n.png (furniture per wood and tier, stone pieces, torches and braziers) with the Studio's
-// block generator, one render per material stacked by depth. The pieces are in medieval-boxes.json, in the cell order
-// Data/Tiles/medieval.json uses; boxes there are 0..1 in the art's frame (x toward the lower right, z toward the lower left).
+// Draws the medieval pieces (furniture, doors, windows, stick walls, storage, stone pieces, torches) into Furniture.png /
+// Furniture_n.png, below its hand-drawn rows, with the Studio's block generator: one render per material stacked by depth.
+// The pieces are in medieval-boxes.json, in the cell order Data/Tiles/furniture.json uses from row BASE_ROWS down;
+// boxes there are 0..1 in the art's frame (x toward the lower right, z toward the lower left).
 //
 //   node tools/make-medieval.js <carpeta del proyecto Aura>
 const path=require("path"),fs=require("fs");
@@ -38,6 +39,20 @@ data.sprites.forEach((boxes,n)=>{
     colorPx.set(r.color.subarray(y*256,y*256+256),at); normPx.set(r.normal.subarray(y*256,y*256+256),at);}
 });
 const tiles=path.join(project,"App","Content","Assets","Tiles");
-fs.writeFileSync(path.join(tiles,"Medieval.png"),L.encodePNG(colorPx,COL*64,rows*64));
-fs.writeFileSync(path.join(tiles,"Medieval_n.png"),L.encodePNG(normPx,COL*64,rows*64));
+// The hand-drawn rows above are kept as they are, so running this again never stacks a second copy.
+const BASE_ROWS=6;
+function write(name,px){
+  const file=path.join(tiles,name),old=L.decodePNG(file);
+  // Rows below the medieval block hold other furniture (doors, rugs, mine cart) and are kept as well.
+  const height=Math.max((BASE_ROWS+rows)*64,old.height);
+  const out=new Uint8ClampedArray(COL*64*height*4);
+  const w=Math.min(old.width,COL*64);
+  const keep=y=>out.set(old.rgba.subarray(y*old.width*4,(y*old.width+w)*4),y*COL*64*4);
+  for(let y=0;y<BASE_ROWS*64;y++)keep(y);
+  out.set(px,BASE_ROWS*64*COL*64*4);
+  for(let y=(BASE_ROWS+rows)*64;y<old.height;y++)keep(y);
+  fs.writeFileSync(file,L.encodePNG(out,COL*64,height));
+}
+write("Furniture.png",colorPx);
+write("Furniture_n.png",normPx);
 console.log(N,"sprites");

@@ -618,37 +618,12 @@ function main() {
     tiles[`${tier}_furnace_back`] = back;
   }
 
-  const items = path.join(project, "App", "Content", "Assets", "Items");
-  const icons = new L.Sheet(path.join(items, "Placeables.png"));
-  const iconAt = {};
-  let row = 2;
-  for (const family of FAMILIES) {
-    for (const [i, tier] of TIERS.entries()) {
-      icons.paste(i, row, draw(squeeze(family.make(tier)), "front").color);
-      iconAt[`${tier}_${family.id}`] = [i, row];
-    }
-    row++;
-  }
-  for (const [i, tier] of TIERS.entries()) {
-    icons.paste(i, row, draw(cauldron(tier), "front").color);
-    iconAt[`${tier}_cauldron`] = [i, row];
-  }
-  icons.paste(3, row, draw(fire(), "front").color);
-  iconAt.campfire = [3, row];
-  row++;
-  for (const [i, tier] of TIERS.entries()) {
-    icons.paste(i, row, draw(squeezeTall(furnace(tier)), "front").color);
-    iconAt[`${tier}_furnace`] = [i, row];
-  }
-  icons.paste(3, row, draw(squeeze(engraving()), "front").color);
-  iconAt.crude_engraving_table = [3, row];
-
-  console.log(JSON.stringify({ tiles, icons: iconAt }, null, 1));
+  // The inventory icons (Placeables.png) are composed from the placed art, so this tool no longer draws them.
+  console.log(JSON.stringify({ tiles }, null, 1));
   if (dry) { console.log("--dry: no se ha escrito nada."); return; }
   color.save();
   normal.save();
-  icons.save();
-  console.log(`Escritas Tables.png, Tables_n.png y Placeables.png`);
+  console.log(`Escritas Tables.png y Tables_n.png`);
 }
 
 main();
