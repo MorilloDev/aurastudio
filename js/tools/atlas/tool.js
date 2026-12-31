@@ -17,6 +17,7 @@
   const { COMPANIONS, SheetImage } = Aura.atlasLayers;
   const T = Aura.atlasTiles;
   const PV = Aura.atlasPreview;
+  const FLOAT_PREVIEW_PX = 220;   // widest the floating preview draws a piece
   const IC = Aura.atlasIcons;
   const Tint = Aura.tint;
   const TP = Aura.tintPanel;
@@ -416,7 +417,8 @@
       this.saveBtn = h("button", { class: "primary", title: "Guardar la hoja, sus mapas y los JSON cambiados (Ctrl+S)", onclick: () => this.save() }, "Guardar");
       this.banner = h("div", { class: "at-banner", hidden: true });
       this.canvas = h("canvas", { class: "at-canvas", tabindex: 0 });
-      this.viewEl = h("div", { class: "at-view" }, this.canvas, this.banner);
+      this.float = h("div", { class: "at-float", hidden: true });
+      this.viewEl = h("div", { class: "at-view" }, this.canvas, this.banner, this.float);
       const stage = h("div", { class: "at-stage" },
         h("div", { class: "at-toolbar" },
           this.viewSeg, this.marksBtn, this.coordsBtn, this.groupsBtn, this.pixelsBtn,
@@ -1900,6 +1902,7 @@
       if (!this.img) {
         this.panel.appendChild(h("div", { class: "empty-state" }, h("h3", null, "Atlas"),
           "Abre la carpeta del proyecto y elige una hoja. Aquí mueves, cambias y vacías celdas; sus mapas (_n, _d) y las coordenadas de los JSON se actualizan solos."));
+        this.#updateFloat();
         return;
       }
       this.panel.append(this.#sheetSection().el);
@@ -1917,6 +1920,7 @@
       this.panel.append(this.#missingItemsSection().el);
       this.panel.scrollTop = top;
       this.#renderBanner();
+      this.#updateFloat();
     }
 
     #sheetSection() {
@@ -2366,7 +2370,6 @@
         artRows.length ? artRows : h("p", { class: "note" }, isItem ? "Sin icono propio (no tiene \"iconCoord\")." : "Sin arte."),
         isItem ? this.#itemIconRow(tile, doc) : this.#addArtRow(tile, doc),
         isItem ? null : this.#partsBlock(tile, doc),
-        isItem || !PV.worthPreview(tile) ? null : this.#previewSection(tile).el,
         h("div", { class: "at-sub" }, "JSON"),
         raw, rawErr,
         h("div", { class: "row" },
@@ -2379,8 +2382,27 @@
     // Preview: the piece put together the way the game puts it. Half a table on its own says nothing about whether the
     // legs land on its corners, whether the top meets in the middle, or whether the back is just the front again.
 
-    #previewSection(tile) {
-      const doc = this.#docOf(tile);
+    // The tile the floating preview shows: the one the selected cells belong to (the open one when they share cells),
+    // else the open tile.
+    #floatTile() {
+      if (!this.img || this.#isItemSheet()) return null;
+      const first = [...this.selection][0];
+      if (first === undefined) return this.tile;
+      const refs = this.#cellRefs.get(first) ?? [];
+      if (!refs.length) return null;
+      return refs.some((r) => r.tile === this.tile) ? this.tile : refs[0].tile;
+    }
+
+    // The preview in the top right corner of the sheet: the whole piece, multiparts put together as the game draws them.
+    #updateFloat() {
+      const box = this.float;
+      if (!box) return;
+      clear(box);
+      const tile = this.#floatTile();
+      const doc = tile && this.#docOf(tile);
+      box.hidden = !doc;
+      if (!doc) return;
+
       const [tw, th] = T.docCell(doc);
       const canvas = h("canvas", { class: "at-prev" });
       const note = h("p", { class: "note" });
@@ -2388,34 +2410,32 @@
 
       const render = () => {
         const comp = PV.compose(tile, { dir: 0, cam });
+        canvas.hidden = !comp.cells.length;
         if (!comp.cells.length) { note.textContent = "Sin arte que componer."; return; }
-        const room = Math.max(160, (this.panel?.clientWidth || 300) - 36);
-        const wide = Math.max(...comp.cells.map((c) => c.x)) - Math.min(...comp.cells.map((c) => c.x)) + tw;
-        PV.draw(canvas, this.img.canvasOf(""), comp, { tw, th, zoom: wide * 2 <= room ? 2 : 1 });
-        note.textContent = [
-          comp.back ? "dibuja la espalda" : "dibuja el frente",
-          comp.flip ? "espejado" : null,
-          comp.swap ? "las mitades intercambian su arte" : null,
-        ].filter(Boolean).join(" · ");
+        const xs = comp.cells.map((c) => c.x), ys = comp.cells.map((c) => c.y);
+        const size = Math.max(Math.max(...xs) - Math.min(...xs) + tw, Math.max(...ys) - Math.min(...ys) + th);
+        const zoom = Math.max(1, Math.min(3, Math.floor(FLOAT_PREVIEW_PX / size)));
+        PV.draw(canvas, this.img.canvasOf(""), comp, { tw, th, zoom });
+        note.textContent = `${comp.cells.length} celda(s)`;
       };
 
-      const turn = (n) => h("button", {
+      const turns = [0, 1, 2, 3].map((n) => h("button", {
         class: ["icon", cam === n && "on"],
         title: "Girar la cámara",
-        onclick: (e) => {
+        onclick: () => {
           cam = n;
           this.previewCam = n;
-          for (const b of e.target.parentElement.children) b.classList.toggle("on", b === e.target);
+          turns.forEach((button, i) => button.classList.toggle("on", i === n));
           render();
         },
-      }, PV.DIR_LABEL[PV.DIRS[n]]);
+      }, PV.DIR_LABEL[PV.DIRS[n]]));
 
-      render();
-      return section({ id: "at-prev", title: "Vista previa", extra: `${PV.compose(tile, { dir: 0, cam }).cells.length} celda(s)` },
-        h("div", { class: "row" }, [0, 1, 2, 3].map(turn)),
+      box.append(
+        h("div", { class: "at-float-name", title: T.tileId(tile) }, T.tileLabel(tile)),
         h("div", { class: "at-prev-wrap" }, canvas),
-        note,
-        h("p", { class: "note faint" }, "Las cuatro vistas de la cámara, con las mismas reglas que el juego: espejo, intercambio de mitades y arte de espalda."));
+        h("div", { class: "row" }, turns),
+        note);
+      render();
     }
 
     // -----------------------------------------------------------------------------------------------------------------

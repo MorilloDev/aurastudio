@@ -27,7 +27,7 @@
       try {
         const text = await readText(entry.handle);
         doc.eol = text.includes("\r\n") ? "\r\n" : "\n";
-        doc.root = JSON.parse(text);
+        doc.root = Aura.jsonc.parse(text);
         doc.baseline = serialize(doc);
       } catch (err) {
         doc.error = err.message;

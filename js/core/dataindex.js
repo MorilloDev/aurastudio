@@ -82,6 +82,8 @@
       const lower = path.toLowerCase();
       if (Array.isArray(doc?.tiles)) return this.#takeTiles(path, doc);
       if (Array.isArray(doc?.items)) return this.#takeItems(path, doc);
+      if (lower.endsWith("/crafting/dishes.json")) return this.#takeSources(path, doc);
+      if (lower.endsWith("/crafting/curing.json")) return this.#takeCuring(path, doc);
       if (lower.includes("/crafting/")) return this.#takeRecipes(path, doc);
       if (lower.includes("/lang/")) return this.#takeLang(path, doc);
       if (lower.includes("species")) this.#takeSpecies(path, doc);
@@ -155,6 +157,21 @@
           recipe,
         });
       }
+    }
+
+    // Curing has its own shape: "item" (with an optional "with") turns "into" another one.
+    #takeCuring(path, doc) {
+      const walk = (node) => {
+        if (!node || typeof node !== "object") return;
+        if (typeof node.item === "string" && typeof node.into === "string") {
+          this.recipes.push({
+            id: `${node.item} → ${node.into}`, file: path, station: "curing", minTier: "crude",
+            needs: node.with ? [node.item, node.with] : [node.item], gives: [node.into],
+            requires: null, tool: null, recipe: node,
+          });
+        } else Object.values(node).forEach(walk);
+      };
+      walk(doc);
     }
 
     // Keyed by the file name (es_es, en_us), not by the "language" field inside it: that field holds the name a
@@ -247,6 +264,9 @@
   // Items the player is meant to find rather than make: a recipe for them would be the bug.
   const FOUND_NOT_MADE = /(_log|_ore|^stone$|^rock$|^dirt$|^sand$|_seed|_sapling|^water|^raw_|_hide$|^bone|^feather$|^stick$|^plant_fiber$)/;
 
+  // Items the game code reaches for by id, so no recipe names them.
+  const USED_BY_CODE = new Set(["fishing_bait"]);
+
   /**
    * Everything that crosses files and nobody was checking: references into thin air, icons on empty cells, things
    * with no text, items nothing can give you. `sheetArt` maps a sheet id to { cols, rows, filled } and may be empty,
@@ -316,6 +336,8 @@
         // The creative-only blocks are meant to be out of reach in survival.
         if (!gettable && !FOUND_NOT_MADE.test(item.id) && !/creative_blocks\.json$/.test(item.file)) add("aviso", `${item.file} · ${item.id}`, "no se obtiene de nada: ni receta, ni botín, ni romper un tile");
         if (!u.asIngredient.length && !item.item.tile && !item.item.equipSlot && !item.item.ammo
+            // Parts go into the three-part assembly and dyes onto blocks and clothes, neither through a recipe.
+            && !item.item.part && !item.item.dye && !USED_BY_CODE.has(item.id)
             && item.item.itemType === "Material") {
           add("aviso", `${item.file} · ${item.id}`, "ninguna receta lo usa");
         }

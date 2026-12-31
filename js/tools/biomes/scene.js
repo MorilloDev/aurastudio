@@ -24,7 +24,7 @@
     const structures = new Map(), templates = new Map(), errors = [];
     for (const e of project.filter(isStructureFile)) {
       try {
-        const root = JSON.parse(await readText(e.handle));
+        const root = Aura.jsonc.parse(await readText(e.handle));
         const id = short(root.id ?? baseName(e.path).replace(/\.json$/i, ""));
         structures.set(id, { id, path: e.path, root });
       } catch (err) {
@@ -33,7 +33,7 @@
     }
     for (const e of project.filter(isTemplateFile)) {
       try {
-        const t = Aura.structGen.parseTemplate(JSON.parse(await readText(e.handle)));
+        const t = Aura.structGen.parseTemplate(Aura.jsonc.parse(await readText(e.handle)));
         if (t) templates.set(short(baseName(e.path).replace(/\.json$/i, "")), t);
       } catch (err) {
         errors.push(`${e.path}: ${err.message}`);

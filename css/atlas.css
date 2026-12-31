@@ -190,3 +190,21 @@
 .at-batch-row { display: flex; align-items: center; gap: 6px; }
 .at-batch-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .at-batch-row select { max-width: 110px; }
+
+/* Floating preview of the selected tile, in the top right corner of the sheet. */
+.at-float {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  width: 244px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .45);
+}
+.at-float[hidden] { display: none; }
+.at-float .row { justify-content: center; }
+.at-float .note { margin: 4px 0 0; text-align: center; }
+.at-float-name { font-size: 12px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
