@@ -21,7 +21,9 @@
   const MAX_PX = 4096;
   const WIDE_COLS = 32;
   const TIERS = ["crude_", "sturdy_", "mastered_"];
-  const BIG = [/(^|_)sand$/, /^wood_/, /^station_/];
+  const SMALL_GROUP = 3;
+  const SAND_ORDER = ["", "toasted", "red", "white", "black"];
+  const BIG = [/^(compact_)?((black|red|white|toasted)_)?(cobble)?sand$/, /^wood_/, /^station_/];
 
   // Longest first: "oak_trapdoor" must not be read as a door.
   const FAMILY_SUFFIX = [
@@ -71,8 +73,8 @@
       let run = byTile.get(ref.tile);
       if (!run) {
         const { material, family } = classify(idOf(ref.tile));
-        // Item sheets keep the old reading; tiles go by the family their JSON puts them in.
-        const group = ref.doc?.kind === "items" ? null : Aura.tileGroups?.tileGroup(ref.tile);
+        // Tiles go by the family their JSON puts them in, items by the kind of thing their name says.
+        const group = ref.doc?.kind === "items" ? Aura.tileGroups?.itemGroup(ref.tile) : Aura.tileGroups?.tileGroup(ref.tile);
         run = { material: group?.key ?? material, family, tile: ref.tile, refs: [] };
         byTile.set(ref.tile, run);
       }
@@ -83,6 +85,15 @@
     const materials = [];
     for (const run of byTile.values()) if (!materials.includes(run.material)) materials.push(run.material);
 
+    const size = new Map();
+    for (const run of byTile.values()) size.set(run.material, (size.get(run.material) ?? 0) + run.refs.length);
+    const small = (material) => (size.get(material) < SMALL_GROUP && !BIG.some((pattern) => pattern.test(material)) ? 1 : 0);
+    // Inside the sands, colour first and then what was done to it.
+    const sandRank = (material) => {
+      const m = /^(compact_)?((black|red|white|toasted)_)?(cobble)?sand$/.exec(material);
+      return m ? SAND_ORDER.indexOf(m[3] ?? "") * 3 + (m[1] ? 2 : m[4] ? 1 : 0) : 0;
+    };
+
     // Sands, woods and crafting stations sit together, where the first of their kind appeared.
     const anchor = (material) => {
       const big = BIG.find((pattern) => pattern.test(material));
@@ -91,7 +102,10 @@
 
     return [...byTile.values()].sort((a, b) => {
       const ia = String(idOf(a.tile)), ib = String(idOf(b.tile));
-      return anchor(a.material) - anchor(b.material) ||
+      // The odd ones, too few for rows of their own, go last and share them.
+      return small(a.material) - small(b.material) ||
+        anchor(a.material) - anchor(b.material) ||
+        sandRank(a.material) - sandRank(b.material) ||
         materials.indexOf(a.material) - materials.indexOf(b.material) ||
         familyRank(a.family) - familyRank(b.family) ||
         kindOf(ia).localeCompare(kindOf(ib)) || tierRank(ia) - tierRank(ib) || ia.localeCompare(ib);
@@ -105,10 +119,13 @@
   function place(ordered, cols) {
     const places = new Map();
     let x = 0, y = 0, material = null;
+    const size = new Map();
+    for (const run of ordered) size.set(run.material, (size.get(run.material) ?? 0) + run.refs.length);
 
     for (const run of ordered) {
-      // Every family starts its own row.
-      if (material !== null && run.material !== material && x) { x = 0; y++; }
+      // Every family starts its own row; a handful of cells just follows the one before it.
+      const own = size.get(run.material) >= SMALL_GROUP || size.get(material) >= SMALL_GROUP;
+      if (material !== null && run.material !== material && x && own) { x = 0; y++; }
       material = run.material;
       // A run that fits in a row gets a whole one rather than being split; one longer than a row is going to span
       // rows whatever is done with it, so it starts where the last one left off instead of wasting the tail.
