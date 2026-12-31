@@ -295,6 +295,19 @@
       }
     }
 
+    /** From the search: shows where this item is made and used. */
+    openRef({ id }) {
+      if (!this.search || !this.itemsEl) return false;
+      this.search.value = id;
+      this.search.dispatchEvent(new Event("input"));
+      const hit = [...this.itemsEl.querySelectorAll(".rc-item")].find((el) => el.title.includes(`(${id})`));
+      if (hit) {
+        this.selectedSlot = null;
+        hit.click();
+      }
+      return !!hit;
+    }
+
     #itemButton(rec) {
       const c = h("canvas", { width: 32, height: 32 });
       this.#paintIcon(c, rec);

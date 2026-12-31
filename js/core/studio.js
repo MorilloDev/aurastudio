@@ -50,18 +50,24 @@
     // Layout
 
     #build() {
-      this.tabs = h("nav", { class: "shell-tabs", role: "tablist" });
+      this.tabs = h("nav", { class: "shell-rail", role: "tablist", "aria-label": "Herramientas" },
+        h("div", { class: "shell-logo" }, Aura.icons.logo(), h("span", { class: "label" }, "Aura Studio")));
+      this.foldButton = h("button", { class: "ghost rail-fold", title: "Plegar el menú (Ctrl+B)", onclick: () => this.foldRail() },
+        Aura.icons.get("fold"), h("span", { class: "label" }, "Plegar menú"));
+      this.tabs.appendChild(this.foldButton);
+      this.root.classList.toggle("rail-small", prefs.get("railSmall", false));
+      this.title = h("h1", { class: "shell-title" });
+      this.findButton = h("button", { class: "shell-find", title: "Buscar tiles, items, biomas y comandos (Ctrl+K)", onclick: () => this.commands.openPalette() },
+        Aura.icons.get("search"), "Buscar en todo", h("span", { class: "kbd" }, prettyKey("Ctrl+K")));
+      this.errorButton = h("button", { class: "shell-errors", hidden: true });
       this.projectName = h("span", { class: "name" });
-      this.openButton = h("button", { onclick: () => this.pickProject(), title: "Abrir la carpeta del proyecto (Ctrl+O)" }, "Abrir carpeta");
+      this.openButton = h("button", { class: "ghost", onclick: () => this.pickProject(), title: "Abrir la carpeta del proyecto (Ctrl+O)" }, "Abrir carpeta");
       this.reopenButton = h("button", { class: "primary", hidden: true, onclick: () => this.reopenProject() });
       this.rescanButton = h("button", { class: "icon ghost", hidden: true, title: "Volver a leer la carpeta (archivos nuevos o cambiados fuera)", onclick: () => this.rescan() }, "⟳");
       // Firefox / Safari cannot write into the folder: changes stay in memory and leave as a .zip.
       this.exportButton = h("button", { hidden: true, onclick: () => this.exportChanges(),
         title: "Descarga un .zip con los archivos cambiados; descomprímelo encima de la carpeta del proyecto (Ctrl+Alt+S)" }, "Exportar cambios");
-      this.dirtyList = h("span", { class: "shell-dirty-what" });
-      this.dirtyBar = h("div", { class: "shell-dirty", hidden: true },
-        this.dirtyList,
-        h("button", { class: "primary", onclick: () => this.saveAll() }, "Guardar todo"));
+      this.saveButton = h("button", { class: "primary", disabled: true, onclick: () => this.saveAll() }, "Guardar");
       this.body = h("main", { class: "shell-body" });
       this.message = h("span", { class: "msg" }, "Listo.");
       this.slotsEl = h("span", { class: "row", style: "gap: 14px" });
@@ -73,14 +79,23 @@
         h("span", { class: "help", title: "Atajos de teclado", onclick: () => this.openKeysheet() }, h("span", { class: "kbd" }, "?"), " atajos"));
 
       clear(this.root).append(
+        this.tabs,
         h("header", { class: "shell-head" },
-          h("div", { class: "shell-logo" }, h("i"), "Aura Studio"),
-          this.tabs,
+          this.title,
+          h("div", { class: "shell-project" }, this.projectName, this.rescanButton, this.openButton, this.reopenButton, this.exportButton),
           h("span", { class: "shell-spacer" }),
-          h("div", { class: "shell-project" }, this.projectName, this.rescanButton, this.exportButton, this.reopenButton, this.openButton)),
-        this.dirtyBar,
+          this.findButton, this.errorButton, this.saveButton),
         this.body,
         this.statusBar);
+    }
+
+    foldRail() {
+      prefs.set("railSmall", this.root.classList.toggle("rail-small"));
+    }
+
+    /** Hides the side panels of the current tools, to work on the canvas alone. */
+    canvasOnly() {
+      this.root.classList.toggle("canvas-only");
     }
 
     addTool(tool) {
@@ -88,8 +103,10 @@
       tool.tab = h("button", {
         class: "shell-tab", role: "tab", title: tool.title + (tool.legacy ? " (versión anterior, aún sin migrar)" : ""),
         onclick: () => this.activate(tool.id),
-      }, h("span", { class: "dot" }), tool.title, tool.legacy ? h("span", { class: "legacy" }, "v1") : null);
-      this.tabs.appendChild(tool.tab);
+      }, Aura.icons.get(tool.id), h("span", { class: "label" }, tool.title), h("span", { class: "dot" }),
+        tool.legacy ? h("span", { class: "legacy label" }, "v1") : null);
+      if (tool.group && tool.group !== this.tools.at(-1)?.group) this.tabs.insertBefore(h("h4", null, tool.group), this.foldButton);
+      this.tabs.insertBefore(tool.tab, this.foldButton);
       this.body.appendChild(tool.host);
       this.tools.push(tool);
     }
@@ -98,6 +115,7 @@
       const tool = this.tools.find((t) => t.id === id) ?? this.tools[0];
       if (!tool || tool === this.active) return;
       this.active?.deactivate?.();
+      this.setStatus("");   // a message about the tool being left reads as if it were about the new one
       for (const t of this.tools) {
         t.host.classList.toggle("active", t === tool);
         t.tab.classList.toggle("active", t === tool);
@@ -109,6 +127,7 @@
         if (this.project) tool.onProject?.(this.project);
       }
       this.active = tool;
+      this.title.textContent = tool.title;
       this.commands.setScope(tool.id);
       this.refreshDirty();
       this.#clearSlots();
@@ -140,14 +159,16 @@
       // browser asked about them on the way out. The bar names them and saves the lot.
       const names = dirty.map((t) => t.dirtyLabel?.() ?? t.title);
       if (Aura.lang?.dirty) names.push("Textos");
-      this.dirtyBar.hidden = !names.length;
-      this.dirtyList.textContent = names.length
-        ? `Sin guardar: ${names.join(" · ")}`
-        : "";
+      this.saveButton.disabled = !names.length;
+      this.saveButton.textContent = names.length ? `Guardar (${names.length})` : "Guardar";
+      this.saveButton.title = names.length ? `Sin guardar: ${names.join(" · ")}` : "No hay nada sin guardar";
+      this.dirtyNames = names;
       this.#dirtyTools = dirty;
+      this.emit("dirty", names);
     }
 
     #dirtyTools = [];
+    dirtyNames = [];
 
     /** Saves every tool with unsaved work, one after another: two tools may write the same file. */
     async saveAll() {
@@ -334,7 +355,7 @@
         { id: "studio.palette", title: "Paleta de comandos", group: "Studio", keys: ["Ctrl+K", "Ctrl+Shift+P"], whileTyping: true, hidden: true, run: () => this.commands.openPalette() },
         { id: "studio.keys", title: "Ver atajos de teclado", group: "Studio", keys: ["?"], run: () => this.openKeysheet() },
         { id: "studio.open", title: "Abrir carpeta del proyecto", group: "Studio", keys: ["Ctrl+O"], whileTyping: true, run: () => (this.lastHandle && !this.project ? this.reopenProject() : this.pickProject()) },
-        { id: "studio.saveAll", title: "Guardar todo", group: "Studio", keys: ["Ctrl+Shift+S"], whileTyping: true, enabled: () => !this.dirtyBar.hidden, run: () => this.saveAll() },
+        { id: "studio.saveAll", title: "Guardar todo", group: "Studio", keys: ["Ctrl+Shift+S"], whileTyping: true, enabled: () => !this.saveButton.disabled, run: () => this.saveAll() },
         { id: "studio.export", title: "Exportar cambios (.zip)", group: "Studio", keys: ["Ctrl+Alt+S"], whileTyping: true, enabled: () => !!this.project?.volume, run: () => this.exportChanges() },
         { id: "studio.rescan", title: "Volver a leer la carpeta", group: "Studio", enabled: () => !!this.project, run: () => this.rescan() },
       ]);

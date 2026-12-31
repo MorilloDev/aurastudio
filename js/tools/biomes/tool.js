@@ -215,6 +215,13 @@
       }
     }
 
+    /** From the search: shows this biome file. */
+    openRef({ path }) {
+      const doc = this.docs.find((d) => d.path === path);
+      if (doc) this.#select(doc);
+      return !!doc;
+    }
+
     #select(doc) {
       // Only the climate map is about surface biomes alone, and only the depth chart about cave ones; the sample and
       // the 3D patch now build either, so a view that still fits is left where it is.

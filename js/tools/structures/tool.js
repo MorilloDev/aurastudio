@@ -223,6 +223,13 @@
       try { return t.doc.toText().replace(/\n/g, t.eol); } catch { return null; }
     }
 
+    /** From the search: shows this structure or template file. */
+    openRef({ path }) {
+      const doc = this.docs.find((d) => d.path === path) ?? this.tdocs.find((t) => t.path === path);
+      if (doc) this.#select(doc);
+      return !!doc;
+    }
+
     #isDirtyDoc(d) { return !!d.root && (d.isNew || this.#serialize(d) !== d.baseline); }
     #isDirtyTemplate(t) {
       if (!t.doc) return false;

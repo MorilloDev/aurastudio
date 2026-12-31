@@ -88,6 +88,7 @@
         ? `${n} cosa(s) que mirar · ${this.#index.tiles.size} tiles, ${this.#index.items.size} items, ${this.#index.recipes.length} recetas`
         : `Todo en orden · ${this.#index.tiles.size} tiles, ${this.#index.items.size} items, ${this.#index.recipes.length} recetas`;
       this.#render();
+      this.studio.emit("checked", this.#problems());   // the frame's count then agrees with this list
     }
 
     /** Which cells of each sheet have pixels, so an icon pointing at a blank square can be told apart from a wrong one. */

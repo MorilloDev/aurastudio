@@ -1636,6 +1636,16 @@
       return this.docs.find((d) => d.root?.tiles.includes(tile)) ?? null;
     }
 
+    /** From the search: shows the tile with this id on its sheet. */
+    async openRef({ id }) {
+      const ref = this.refs?.find((r) => r.tile && (r.tile.id === id || T.tileId(r.tile) === id));
+      const sheet = ref && this.sheets?.find((s) => T.sheetKey(s.id) === ref.sheet);
+      if (!sheet) return false;
+      await this.#openSheet(sheet);
+      if (this.sheet?.key === sheet.key) this.#openTile(ref.tile, true);
+      return true;
+    }
+
     #openTile(tile, reveal) {
       this.tile = tile;
       if (reveal) {

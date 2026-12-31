@@ -43,7 +43,11 @@
   /** True when taking the comments out changed anything: the file cannot be rewritten by a plain serializer. */
   const hasComments = (text) => strip(text) !== stripBom(text);
 
-  const parse = (text, reviver) => JSON.parse(strip(text), reviver);
+  /** Newtonsoft also accepts a comma before a closing bracket, so a file the game loads must not fail here. The first
+   *  alternative swallows whole strings, so a comma inside one is left alone. */
+  const loose = (text) => text.replace(/("(?:\\.|[^"\\])*")|,(?=\s*[\]}])/g, (match, string) => string ?? "");
+
+  const parse = (text, reviver) => JSON.parse(loose(strip(text)), reviver);
 
   Aura.jsonc = { strip, stripBom, parse, hasComments };
 })(window.Aura ??= {});

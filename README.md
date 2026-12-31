@@ -15,6 +15,12 @@ Solo HTML, CSS y JavaScript: nada que instalar ni compilar.
   reciente (la lectura exacta de números como `2.0` en los JSON de tiles necesita la versión 135 o posterior).
 **Para cambiarla** edita los archivos y recarga la página (F5).
 
+**La interfaz.** Menú lateral por grupos (Arte, Mundo, Juego; `Ctrl+B` lo pliega), **Inicio** con el resumen del
+contenido, lo último abierto, lo que está sin guardar y los avisos, búsqueda de tiles, items, biomas, estructuras,
+partículas y comandos (`Ctrl+K`), **Guardar (n)** siempre arriba, paneles laterales que se ensanchan arrastrando su
+borde (doble clic: ancho normal) y solo lienzo con `Ctrl+.`. Al volver a la ventana, si un archivo de `Data/` cambió
+fuera y no hay nada sin guardar, se relee la carpeta. Los colores y medidas salen de `css/base.css`.
+
 | Pestaña | Qué hace |
 |---|---|
 | Crear | Genera sprites con su `_n`: modo **Bloque** (cubos, losas, escaleras… con caras de una hoja) y **Planta** (hierba, flores, cultivos, plantas de agua, hojas de 16 especies, semillas). Sección Bioma (escala de grises para `biome_tinted`), vista Contexto (3 × 3 con bioma, luz y viento), Básico/Avanzado, Crecimiento (etapas y columnas). «Enviar al Atlas» lo coloca en una hoja. |

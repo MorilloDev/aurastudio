@@ -29,7 +29,7 @@
 .bk-strip-title { writing-mode: vertical-rl; transform: rotate(180deg); color: var(--faint); font-size: 11px; white-space: nowrap; }
 .bk-thumb span { max-width: 72px; text-align: center; line-height: 1.2; }
 .bk-thumb { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); }
-.bk-thumb canvas { width: 64px; height: 64px; image-rendering: pixelated; background: #2f3338; border-radius: 4px; cursor: pointer; border: 1px solid transparent; }
+.bk-thumb canvas { width: 64px; height: 64px; image-rendering: pixelated; background: var(--line-strong); border-radius: 4px; cursor: pointer; border: 1px solid transparent; }
 .bk-thumb canvas.on { border-color: var(--accent); }
 
 .bk-panel { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
@@ -54,7 +54,7 @@
 .bk-snippet { min-height: 70px; }
 .bk-panel input[type=color] { width: 100%; height: 26px; padding: 0 2px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .pl-types { flex: 1 1 auto; }
-.pl-cat { padding: 10px 12px 4px; color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.pl-cat { padding: 10px 12px 4px; color: var(--faint); font-size: 11px;   }
 .pl-presets { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .pl-presets button { padding: 2px 8px; min-height: 24px; font-size: 12px; }
 .pl-presets button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
@@ -69,7 +69,7 @@
 /* Variety cards and the variations gallery (Planta). */
 .pl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
 .pl-card { flex-direction: column; gap: 3px; min-height: 0; padding: 4px; height: auto; white-space: normal; font-size: 11px; line-height: 1.15; }
-.pl-card canvas { width: 56px; height: 56px; object-fit: contain; image-rendering: pixelated; background: #2f3338; border-radius: 4px; }
+.pl-card canvas { width: 56px; height: 56px; object-fit: contain; image-rendering: pixelated; background: var(--line-strong); border-radius: 4px; }
 .pl-card span { text-align: center; color: var(--muted); }
 .pl-card.on span { color: var(--accent); }
 .pl-gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -79,10 +79,10 @@
 .pair3 .field { margin: 0; grid-template-columns: 1fr; }
 .bk-iso { margin: 6px 0 4px; }
 
-.bk-hole { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-top: 8px; background: var(--panel-2, rgba(0,0,0,0.15)); }
+.bk-hole { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; margin-top: 8px; background: var(--panel-2, rgba(0,0,0,0.15)); }
 .bk-hole-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .bk-hole-head b { font-size: 12px; flex: 1; }
-.bk-hole-sub { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--faint, #888); margin: 8px 0 4px; }
+.bk-hole-sub { font-size: 10px;   color: var(--faint, #888); margin: 8px 0 4px; }
 .bk-list .bk-pick { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .bk-picker-wrap { flex: 1; min-height: 120px; }
 
@@ -111,7 +111,7 @@
   padding: 0; flex: 0 1 auto; min-width: 0; overflow: visible;
 }
 .bk-facebar-label {
-  font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.04em;
+  font-size: 11px; color: var(--faint);  
   margin-right: 4px;
 }
 .bk-facechip {
@@ -144,8 +144,8 @@
 .bk-bottom-panel-title {
   font-size: 10px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  
+  
   color: var(--faint);
   margin-bottom: 6px;
   flex: none;
@@ -197,7 +197,7 @@
   min-height: 34px;
 }
 .blocks-tool button, .bk-panel button {
-  border-radius: 999px;
+  border-radius: var(--radius);
 }
 
 /* Muebles: la parte cuyas caras se están eligiendo, y la fila de cada parte en el panel. */

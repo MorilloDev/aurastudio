@@ -1,5 +1,5 @@
 /* Biomas tool: list, climate map / sample, inspector. */
-.bm { position: absolute; inset: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr) 400px; }
+.bm { position: absolute; inset: 0; display: grid; grid-template-columns: var(--wl, 230px) minmax(0, 1fr) var(--wr, 400px); }
 .bm-left { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .bm-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .bm-list { flex: 1; padding: 4px 0; }
@@ -28,7 +28,7 @@
 .bm-row.with-on { grid-template-columns: 32px 1fr 108px 92px 22px; }
 .bm-row input, .bm-row select { min-height: 26px; padding: 2px 5px; }
 .bm-row input.bad { border-color: var(--bad); color: var(--bad); }
-.bm-thumb { width: 32px; height: 32px; image-rendering: pixelated; background: #2f3338; border-radius: 4px; }
+.bm-thumb { width: 32px; height: 32px; image-rendering: pixelated; background: var(--line-strong); border-radius: 4px; }
 .bm-panel .note.bad { color: var(--bad); }
 .bm-panel .note.bad:empty { display: none; }
 
@@ -46,7 +46,7 @@
 .bm-chance { display: grid; grid-template-columns: 20px 1fr 20px; gap: 2px; align-items: center; }
 .bm-chance input { min-width: 0; }
 .bm-nudge { width: 20px; min-width: 20px; padding: 0; min-height: 26px; }
-.bad-text { color: var(--warn, #f0b45a); }
+.bad-text { color: var(--warn, var(--warn)); }
 
 /* 3D view: the WebGL canvas over the same area as the 2D one; the inspector's structure rows. */
 .bm-gl { cursor: grab; touch-action: none; }
@@ -60,7 +60,7 @@
 
 /* organic biomes */
 .bm-item {
-  border-radius: 10px;
+  border-radius: var(--radius);
   margin: 2px 6px;
   padding: 8px 12px !important;
   border-left-width: 3px;
@@ -72,10 +72,10 @@
 .bm-head, .bm-toolbar {
   padding: 8px 12px !important;
 }
-.bm-toolbar button { border-radius: 999px; }
-.bm-panel { background: #1e232c; }
+.bm-toolbar button { border-radius: var(--radius); }
+.bm-panel { background: var(--panel-2); }
 .bm-view {
-  background: var(--bg-deep, #0c0e12);
+  background: var(--bg-deep, var(--bg-deep));
   border-radius: 0 !important;
 }
 
@@ -88,7 +88,7 @@
   border-right: 1px solid var(--line);
 }
 .bm-item, .bm-row {
-  border-radius: 10px !important;
+  border-radius: var(--radius) !important;
   margin: 2px 6px !important;
   padding: 8px 12px !important;
   border: 1px solid transparent;
@@ -99,34 +99,34 @@
 }
 .bm-item.active, .bm-item.on, .bm-row.active {
   background: var(--accent-soft) !important;
-  border-color: rgba(110, 207, 154, 0.22) !important;
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent) !important;
   position: relative;
 }
 .bm-item.active::before, .bm-item.on::before {
   content: "";
   position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
-  border-radius: 999px; background: var(--accent);
+  border-radius: var(--radius); background: var(--accent);
 }
 .bm-toolbar button, .bm-head button {
-  border-radius: 999px !important;
+  border-radius: var(--radius) !important;
   min-height: 32px;
 }
 .bm-toolbar button.primary, .bm-head .primary {
   background: var(--accent) !important;
-  color: #0b1a12 !important;
+  color: var(--accent-ink) !important;
   border: none !important;
   font-weight: 700;
 }
 .bm-panel, .bm-inspector {
-  background: #1e232c !important;
+  background: var(--panel-2) !important;
   border-left: 1px solid var(--line);
 }
 .bm-view, .bm-canvas-wrap, .bm-stage {
-  background: var(--bg-deep, #0c0e12) !important;
+  background: var(--bg-deep, var(--bg-deep)) !important;
   border-radius: 0 !important;
 }
 .bm-search, .bm-side input[type="search"] {
-  border-radius: 999px !important;
+  border-radius: var(--radius) !important;
   min-height: 34px;
   padding: 0 12px !important;
 }
@@ -175,7 +175,7 @@
 }
 .bm-left .st-head-title {
   font-size: 13px;
-  letter-spacing: 0.02em;
+  
 }
 .bm-left .st-create-grid {
   display: grid;
@@ -191,7 +191,7 @@
   line-height: 1.2;
   text-align: center;
   white-space: nowrap;
-  border-radius: 8px;
+  border-radius: var(--radius);
   box-sizing: border-box;
 }
 .bm-left .st-create-btn.primary {

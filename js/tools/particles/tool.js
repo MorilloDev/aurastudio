@@ -70,6 +70,16 @@
     isDirty() { return this.docs.some((d) => !d.demo && M.isDirty(d)); }
     dirtyLabel() { return "Partículas"; }
 
+    /** From the search: shows this effect. */
+    openRef({ path }) {
+      const i = this.docs.findIndex((d) => d.path === path);
+      if (i < 0) return false;
+      this.sel = i;
+      this.#restart();
+      this.#renderAll();
+      return true;
+    }
+
     async onProject(project) {
       this.project = project;
       if (this.isDirty()) {

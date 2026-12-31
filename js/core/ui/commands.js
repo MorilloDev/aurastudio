@@ -73,11 +73,14 @@
 
     openPalette() {
       const items = this.active().filter((c) => !c.hidden);
+      // What the project holds (tiles, items, biomes…): searched only once something is typed, so the empty palette
+      // stays a list of commands.
+      const content = this.content?.() ?? [];
       let shown = items;
       let selected = 0;
 
       const list = h("div", { class: "items scroll", role: "listbox" });
-      const input = h("input", { type: "search", placeholder: "Escribe un comando…", spellcheck: false, autofocus: true });
+      const input = h("input", { type: "search", placeholder: "Busca un tile, item, bioma o comando…", spellcheck: false, autofocus: true });
       const overlay = h("div", { class: "overlay" }, h("div", { class: "palette" }, input, list));
 
       const close = () => {
@@ -100,12 +103,12 @@
             onmousemove: () => { if (selected !== i) { selected = i; render(); } },
             onclick: () => runAt(i),
           }, h("span", { class: "group" }, c.group), h("span", { class: "title" }, c.title),
-          c.keys[0] ? h("span", { class: "kbd" }, prettyKey(c.keys[0])) : null));
+          c.keys?.[0] ? h("span", { class: "kbd" }, prettyKey(c.keys[0])) : null));
         });
         list.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
       };
       input.addEventListener("input", () => {
-        shown = rank(items, input.value);
+        shown = input.value.trim() ? rank([...items, ...content], input.value).slice(0, 60) : items;
         selected = 0;
         render();
       });

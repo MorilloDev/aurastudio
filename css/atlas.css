@@ -1,5 +1,5 @@
 /* Atlas tool: sheets and tiles on the left, the sheet in the middle, the inspector on the right. */
-.at { position: absolute; inset: 0; display: grid; grid-template-columns: 250px minmax(0, 1fr) 350px; }
+.at { position: absolute; inset: 0; display: grid; grid-template-columns: var(--wl, 250px) minmax(0, 1fr) var(--wr, 350px); }
 
 .at-left { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .at-head { padding: 9px 10px; border-bottom: 1px solid var(--line); }
@@ -37,7 +37,7 @@
 .at-panel .note.bad { color: var(--bad); min-height: 0; }
 .at-panel .note.bad:empty { display: none; }
 .at-panel .note.warn { color: var(--warn); }
-.at-sub { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.at-sub { margin: 12px 0 6px; font-size: 11px;   color: var(--muted); }
 .at-art { display: grid; grid-template-columns: 1fr 54px 54px 30px; gap: 4px; align-items: center; margin-bottom: 4px; }
 .at-art .lbl { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .at-art input { min-height: 26px; padding: 2px 5px; }
@@ -61,7 +61,7 @@
 
 /* Tile inspector groups */
 .at-group { border-top: 1px solid var(--line); padding: 4px 0 6px; }
-.at-group > summary { cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 0; }
+.at-group > summary { cursor: pointer; font-size: 11px;   color: var(--muted); padding: 6px 0; }
 .at-group[open] > summary { color: var(--text); }
 .at-group .field.wide { grid-template-columns: 1fr; }
 .at-pair { display: flex; gap: 4px; align-items: center; }
@@ -71,7 +71,7 @@
 .at-trio { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
 .at-quad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .at-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 4px; }
-.at-chip { font-size: 11px; padding: 1px 6px; min-height: 0; border-radius: 10px; opacity: .55; }
+.at-chip { font-size: 11px; padding: 1px 6px; min-height: 0; border-radius: var(--radius); opacity: .55; }
 .at-chip.on { opacity: 1; background: var(--accent); color: #10141a; font-weight: 600; }
 .at-drops { display: flex; flex-direction: column; gap: 3px; }
 .at-drop { display: grid; grid-template-columns: 1fr 52px 42px 42px 26px; gap: 3px; align-items: center; }
@@ -107,7 +107,7 @@
   z-index: 2;
 }
 .at-sheet, .atlas-sheet {
-  border-radius: 8px;
+  border-radius: var(--radius);
   overflow: hidden;
   box-shadow: 0 8px 28px rgba(0,0,0,0.35);
 }
@@ -117,22 +117,22 @@
   background: var(--panel);
 }
 .at-item, .atlas-list-item, .at-sheet-row {
-  border-radius: 10px !important;
+  border-radius: var(--radius) !important;
   margin: 2px 6px;
   padding: 8px 10px !important;
   border: 1px solid transparent;
 }
 .at-item.on, .at-item.active, .atlas-list-item.active {
   background: var(--accent-soft) !important;
-  border-color: rgba(110, 207, 154, 0.22) !important;
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent) !important;
 }
 .at-toolbar button, .atlas-toolbar button {
-  border-radius: 999px !important;
+  border-radius: var(--radius) !important;
   min-height: 32px;
 }
 .at-toolbar .primary {
   background: var(--accent) !important;
-  color: #0b1a12 !important;
+  color: var(--accent-ink) !important;
   font-weight: 700;
   border: none !important;
 }
@@ -153,13 +153,13 @@
   position: relative;
 }
 .at-sheet, .atlas-sheet, .at-canvas-wrap {
-  border-radius: 10px;
+  border-radius: var(--radius);
   overflow: hidden;
   box-shadow: 0 8px 28px rgba(0,0,0,0.35);
   background: var(--bg-deep);
 }
 .at-panel, .atlas-insp {
-  background: #1e232c !important;
+  background: var(--panel-2) !important;
 }
 
 /* Preview of a multipart piece: the cells put together as the game draws them. */
@@ -183,7 +183,7 @@
 .at-icon-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .at-icon-preview {
   width: 64px; height: 64px; flex: none; image-rendering: pixelated;
-  border: 1px solid var(--line); border-radius: 8px;
+  border: 1px solid var(--line); border-radius: var(--radius);
   background: repeating-conic-gradient(rgba(255,255,255,0.06) 0 25%, transparent 0 50%) 0 0 / 12px 12px;
 }
 .at-batch-list { max-height: 280px; display: flex; flex-direction: column; gap: 2px; }
