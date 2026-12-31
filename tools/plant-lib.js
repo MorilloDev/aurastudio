@@ -15,6 +15,7 @@ const FILES = [
   "js/tools/plants/generators-more.js",
   "js/tools/plants/generators-crops.js",
   "js/tools/plants/generators-leaves.js",
+  "js/tools/plants/generators-wild.js",
   "js/tools/plants/raster.js",
 ];
 

@@ -149,6 +149,14 @@ usa, así que el orden de los `<script>` en `index.html` importa: un archivo sol
 El Atlas está en `js/tools/atlas/`: `tiles.js` (los JSON de tiles y su formato), `layers.js` (la hoja y sus mapas como
 píxeles) y `tool.js` (la interfaz).
 
+```
+node tools/make-wild.js <carpeta del proyecto Aura>            dibuja las plantas silvestres (Wild.png y Wild_n.png)
+node tools/make-wild.js <carpeta> --only cactus,berry_bush     redibuja solo esas
+```
+
+Una planta silvestre nueva es una línea en `PLANTS` de `make-wild.js` y su tile en `Data/Tiles/wild_plants.json`, en la misma celda.
+Los cactus son bloques (lista `BLOCKS`). Los tipos Arbusto, Estrella de mar, Concha y Esponja tubular (`generators-wild.js`) también están en Crear · Planta.
+
 ### Añadir una herramienta
 
 1. Crea `js/tools/mi-herramienta/tool.js`:
