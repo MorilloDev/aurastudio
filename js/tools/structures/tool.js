@@ -19,6 +19,12 @@
   const SH = Aura.structShapes;
   const AO = Aura.ao;
   const { TileRegistry, SHAPE, AIR, DEFAULT_FOLIAGE } = Aura.structTiles;
+  /** A data file's comments: the block above the "{" is written back on save; `innerComments` marks the ones that cannot be. */
+  function comments(text) {
+    const header = /^(?:[ \t]*\/\/[^\n]*\n|[ \t]*\/\*[\s\S]*?\*\/[ \t]*\r?\n)*/.exec(Aura.jsonc.stripBom(text))[0];
+    return { header, innerComments: Aura.jsonc.hasComments(Aura.jsonc.stripBom(text).slice(header.length)) };
+  }
+
   const { TemplateDoc, key, parse, rotateOffset } = Aura.structModel;
   const { KIND } = Aura.voxelView;
 
@@ -180,7 +186,8 @@
         try {
           const text = await readText(entry.handle);
           doc.eol = text.includes("\r\n") ? "\r\n" : "\n";
-          doc.root = JSON.parse(text);
+          doc.root = Aura.jsonc.parse(text);
+          Object.assign(doc, comments(text));
           doc.baseline = this.#serialize(doc);
         } catch (err) {
           doc.error = err.message;
@@ -196,7 +203,8 @@
         try {
           const text = await readText(entry.handle);
           t.eol = text.includes("\r\n") ? "\r\n" : "\n";
-          t.json = JSON.parse(text);
+          t.json = Aura.jsonc.parse(text);
+          Object.assign(t, comments(text));
           const parsed = G.parseTemplate(t.json, turnsOf);
           if (!parsed) throw new Error("no es una plantilla (faltan size, anchor, palette o blocks)");
           this.templates.set(id, parsed);
@@ -215,12 +223,12 @@
       this.registry.ensure().then(() => { this.#renderPalette(); this.#invalidate(); });
     }
 
-    #serialize(doc) { return T.formatJson(doc.root).replace(/\n/g, doc.eol) + doc.eol; }
+    #serialize(doc) { return (doc.header ?? "") + T.formatJson(doc.root).replace(/\n/g, doc.eol) + doc.eol; }
 
     /** The template's file text as it would be saved, or null for an empty one (nothing to save). */
     #templateText(t) {
       if (!t.doc) return t.baseline;
-      try { return t.doc.toText().replace(/\n/g, t.eol); } catch { return null; }
+      try { return (t.header ?? "") + t.doc.toText().replace(/\n/g, t.eol); } catch { return null; }
     }
 
     /** From the search: shows this structure or template file. */
@@ -1531,10 +1539,10 @@
       void foliage;
       const n = Math.round(Math.sqrt(this.count));
       const { cells, plate, shapes } = this.#grow(r, gen, n);
-      const isTree = gen instanceof G.TreeGenerator;
+      const isTree = gen instanceof G.TreeGenerator || gen instanceof G.SculptedTreeGenerator;
       const far = isTree ? G.farLeaves(cells, (id) => this.registry.isLeaf(id), (id) => this.registry.isLog(id)) : null;
       const doc = TemplateDoc.fromCells(cells, this.registry);
-      this.registry.ensure([...new Set(doc.blocks.values())]).then(() => this.#invalidate());
+      this.registry.ensure([...new Set([...doc.blocks.values(), ...[...(doc.tiny?.values() ?? [])].flat().filter(Boolean)])]).then(() => this.#invalidate());
       return (this.preview = { key: k, doc, far, plate, shapes, gen });
     }
 
@@ -1553,11 +1561,11 @@
             plate.add(k);
           }
       // StructureWriter.Set: "any" writes over everything, "plants" over air and plants, "soil" also over the ground.
-      const set = (x, y, z, tile, dir, shape, rule) => {
+      const set = (x, y, z, tile, dir, shape, rule, tiny = null) => {
         const k = key(x, y, z), cur = cells.get(k);
         if (rule !== "any" && cur && !(this.registry.isPlant(cur.id) || (rule === "soil" && plate.has(k)))) return false;
         if (!tile || tile === AIR) cells.delete(k);
-        else cells.set(k, { id: tile, dir, shape });
+        else cells.set(k, { id: tile, dir, shape, tiny });
         plate.delete(k);
         return true;
       };
@@ -1907,7 +1915,9 @@
         })());
         this.history.markSaved();
         this.#changed();
-        this.studio.toast("Guardado " + [...dirty, ...tdirty].map((d) => d.name).join(", "), { kind: "ok", detail: "El juego los carga al arrancar." });
+        const lost = [...dirty, ...tdirty].filter((d) => d.innerComments).map((d) => d.name);
+        this.studio.toast("Guardado " + [...dirty, ...tdirty].map((d) => d.name).join(", "), { kind: lost.length ? "warn" : "ok",
+          detail: lost.length ? `Se perdieron los comentarios de dentro de ${lost.join(", ")}; los de la cabecera se conservan.` : "El juego los carga al arrancar." });
         return true;
       } catch (err) {
         this.studio.toast("No pude guardar.", { kind: "bad", detail: err.message });

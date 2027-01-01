@@ -225,7 +225,12 @@
       };
       for (const e of list) {
         if (e.grid) { this.#diamond(e.x, e.y, e.z); run = true; }
-        else { flushGrid(); this.#drawCell(e.x, e.y, e.z, e.id, e.ghost ? 0.16 : 1, e.dir, e.shape, !e.ghost); }
+        else {
+          flushGrid();
+          const tiny = doc.tiny?.get(key(e.x, e.y, e.z));
+          if (tiny) this.#drawTiny(e.x, e.y, e.z, tiny, e.ghost ? 0.16 : 1);
+          else this.#drawCell(e.x, e.y, e.z, e.id, e.ghost ? 0.16 : 1, e.dir, e.shape, !e.ghost);
+        }
       }
       flushGrid();
       if (this.host.editable && !doc.blocks.size) {
@@ -365,6 +370,29 @@
         g.scale(a.flip ? -1 : 1, a.flipV ? -1 : 1);
         g.drawImage(a.img, 0, 0, w, h);
         g.restore();
+      }
+      g.globalAlpha = 1;
+    }
+
+    // A cell of half-size pieces: each one drawn at its slot, far and low first (TinySlots.ScreenOffset and SortBias).
+    #drawTiny(x, y, z, slots, alpha) {
+      const reg = this.host.registry, g = this.g, z0 = this.zoom;
+      const [px, py] = this.#project(x, y, z);
+      const pieces = [];
+      for (let i = 0; i < slots.length; i++) {
+        if (!slots[i]) continue;
+        const layer = i >> 2;
+        const [rx, rz] = rotate((i & 1) * 0.5 - 0.25, ((i >> 1) & 1) * 0.5 - 0.25, this.rotation);
+        pieces.push({ id: slots[i], dx: (rx - rz) * HALF_W, dy: (rx + rz) * HALF_H - layer * 0.5 * LAYER_STEP,
+          depth: (rx + rz) * 2 + layer * 0.5 });
+      }
+      pieces.sort((a, b) => a.depth - b.depth);
+      g.globalAlpha = alpha;
+      for (const p of pieces) {
+        const img = reg.sprite(p.id, this.host.foliage);
+        if (!img) continue;
+        const [sx, sy] = this.#toScreen(px + p.dx, py + p.dy);
+        g.drawImage(img, sx, sy, Math.round(CELL * z0), Math.round(CELL * z0));
       }
       g.globalAlpha = 1;
     }

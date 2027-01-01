@@ -387,6 +387,248 @@
     }
   }
 
+  // ── SculptedTreeGenerator ───────────────────────────────────────────────────────────────────────────────────────
+
+  // Voxels are half blocks; a cell is 2×2×2 of them, and a slot is (layer * 2 + z) * 2 + x, as TinySlots.
+  const VOXEL_SALT = 0x7ee5;
+  const RIM_START = f32(0.82), RIM_END = f32(1.12);
+  const FULL_WOOD_SLOTS = 6, FULL_LEAF_SLOTS = 5, STRAY_LEAF_SLOTS = 1;
+  const TAU = f32(Math.PI * 2);
+
+  const v3 = (x, y, z) => [f32(x), f32(y), f32(z)];
+  const plus = (a, x, y, z) => v3(a[0] + x, a[1] + y, a[2] + z);
+  const between = (a, b, t) => v3(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+  const around = (angle) => v3(Math.cos(angle), 0, Math.sin(angle));
+  const round = (v) => Math.floor(v + 0.5);
+
+  class Voxels {
+    constructor(seed) {
+      this.leaf = new Map();
+      this.rng = new GenRandom(seed, 0, 0, VOXEL_SALT);
+    }
+
+    next(min, max) { return f32(min + f32(this.rng.nextFloat() * f32(max - min))); }
+
+    set(x, y, z, leaf) {
+      if (y < 0) return;
+      const k = x + "," + y + "," + z;
+      if (leaf && this.leaf.get(k) === false) return;
+      this.leaf.set(k, leaf);
+    }
+
+    wood(x, y, z, full) {
+      if (!full) return this.set(x, y, z, false);
+      x &= ~1; y &= ~1; z &= ~1;
+      for (let i = 0; i < 8; i++) this.set(x + (i & 1), y + ((i >> 1) & 1), z + (i >> 2), false);
+    }
+
+    point(x, y, z) { this.set(round(x), round(y), round(z), true); }
+
+    line(a, b, full = false) {
+      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const steps = Math.max(1, Math.ceil(Math.max(...d.map(Math.abs))));
+      let px = round(a[0]), py = round(a[1]), pz = round(a[2]);
+      for (let s = 0; s <= steps; s++) {
+        const q = between(a, b, f32(s / steps));
+        const qx = round(q[0]), qy = round(q[1]), qz = round(q[2]);
+        while (py !== qy) { py += Math.sign(qy - py); this.wood(px, py, pz, full); }
+        while (px !== qx) { px += Math.sign(qx - px); this.wood(px, py, pz, full); }
+        while (pz !== qz) { pz += Math.sign(qz - pz); this.wood(px, py, pz, full); }
+        this.wood(px, py, pz, full);
+      }
+    }
+
+    blob(c, radius, radiusY, ragged = 0.5) {
+      for (let x = Math.floor(c[0] - radius - 1); x <= c[0] + radius + 1; x++)
+        for (let y = Math.floor(c[1] - radiusY - 1); y <= c[1] + radiusY + 1; y++)
+          for (let z = Math.floor(c[2] - radius - 1); z <= c[2] + radius + 1; z++) {
+            const dx = f32((x - c[0]) / radius), dy = f32((y - c[1]) / radiusY), dz = f32((z - c[2]) / radius);
+            const dist = f32(Math.sqrt(dx * dx + dy * dy + dz * dz));
+            if (dist < RIM_START || (dist < RIM_END && this.rng.nextFloat() > ragged)) this.set(x, y, z, true);
+          }
+    }
+  }
+
+  function roots(t, count) {
+    for (let i = 0; i < count; i++) {
+      const d = around(f32((i / count) * TAU + t.next(0, 1)));
+      const length = t.next(3, 4);
+      t.line(v3(d[0] * 1.5, 1, d[2] * 1.5), v3(d[0] * length, 0, d[2] * length));
+    }
+  }
+
+  function deadBranch(t, from, angle, length, forks) {
+    const d = around(angle);
+    const end = plus(from, d[0] * length, length * t.next(0.4, 0.9), d[2] * length);
+    t.line(from, end);
+    if (forks <= 0) return;
+    deadBranch(t, end, f32(angle + t.next(0.5, 1.2)), f32(length * 0.65), forks - 1);
+    deadBranch(t, end, f32(angle - t.next(0.5, 1.2)), f32(length * 0.6), forks - 1);
+  }
+
+  const STYLES = {
+    acacia(t, v) {
+      const lx = f32(t.next(-5, 5) + v.lean), lz = t.next(-3, 3), h = v.height;
+      const fork = v3(lx * 0.5, h, lz * 0.5);
+      t.line(v3(0, 0, 0), fork, true);
+      roots(t, 3);
+      for (let i = 0; i < v.branches; i++) {
+        const d = around(f32((i / v.branches) * TAU + t.next(-0.4, 0.9)));
+        const length = t.next(6, 10), y = f32(h + t.next(5, 9) + (i > 0 ? v.tier : 0));
+        const mid = v3(fork[0] + d[0] * length * 0.55, h + (y - h) * 0.5, fork[2] + d[2] * length * 0.55);
+        const end = v3(fork[0] + d[0] * length, y, fork[2] + d[2] * length);
+        t.line(plus(fork, 0, -1, 0), mid, i === 0);
+        t.line(mid, end);
+        t.line(mid, v3(mid[0] - d[2] * 3, y, mid[2] + d[0] * 3));
+        t.blob(plus(end, 0, 1.5, 0), t.next(5.5, 7.5), f32(1.7), f32(0.55));
+        t.blob(v3(end[0] - d[2] * 3, y + 2, end[2] + d[0] * 3), 3.5, f32(1.4));
+      }
+    },
+    pine(t, v) {
+      const h = v.height;
+      t.line(v3(0, 0, 0), v3(0, h * f32(0.55), 0), true);
+      t.line(v3(0.5, h * 0.5, 0.5), v3(0.5, h, 0.5));
+      roots(t, 3);
+      let angle = t.next(0, 6);
+      for (let y = v.start; y < h - 2; y += v.spacing) {
+        const radius = f32(v.radius * (1 - (y - 8) / (h - 6)) + 2);
+        const count = radius > 6 ? 5 : 4;
+        angle = f32(angle + f32(0.8));
+        for (let i = 0; i < count; i++) {
+          const d = around(f32(angle + (i / count) * TAU));
+          const length = f32(radius * t.next(0.75, 1.1) * (d[0] > f32(0.4) ? v.lopsided : 1));
+          const end = v3(d[0] * length, y - length * f32(0.22), d[2] * length);
+          t.line(v3(0, y, 0), end);
+          t.blob(v3(end[0] * 0.7, end[1] + 1.2, end[2] * 0.7), f32(length * 0.38 + 1), f32(1.2), f32(0.45));
+          t.blob(plus(end, 0, 1, 0), f32(1.8), 1);
+        }
+        t.blob(v3(0, y + 1, 0), f32(radius * 0.35 + 1), f32(1.3));
+      }
+      t.blob(v3(0.5, h, 0.5), 2, 2.5);
+      t.point(0, h + 3, 0);
+      t.point(0, h + 4, 0);
+    },
+    oak(t, v) {
+      const h = v.height;
+      t.line(v3(0, 0, 0), v3(0, h, 0), true);
+      roots(t, 4);
+      const tx = t.next(-2, 2), tz = t.next(-2, 2);
+      t.line(v3(0, h, 0), v3(tx, h + 8, tz), true);
+      t.blob(v3(0, h + 11, 0), v.top, 4.5);
+      for (let i = 0; i < v.branches; i++) {
+        const d = around(f32((i / v.branches) * TAU + t.next(0, 0.8)));
+        const length = f32(t.next(6, 9) * v.spread), y = f32(h + t.next(2, 7));
+        const mid = v3(d[0] * length * 0.5, y, d[2] * length * 0.5);
+        const end = v3(d[0] * length, y + 3, d[2] * length);
+        t.line(v3(0, h - 2, 0), mid, v.thick);
+        t.line(mid, end);
+        t.blob(plus(end, 0, 1, 0), t.next(3.5, 5), 3);
+      }
+    },
+    birch(t, v) {
+      const h = v.height;
+      for (let k = 0; k < v.trunks; k++) {
+        const a = around(f32((k / v.trunks) * TAU + f32(0.4)));
+        const lean = v.trunks > 1 ? v3(a[0] * 6, 0, a[2] * 6) : v3(0, 0, 0);
+        const top = v3(lean[0], h - k * 4, lean[2]);
+        t.line(v3(lean[0] / 6, 0, lean[2] / 6), top, true);
+        for (let y = 11; y < h - 2 - k * 4; y += 4) {
+          const d = around(t.next(0, TAU));
+          const from = v3((lean[0] * y) / h, y, (lean[2] * y) / h);
+          const end = plus(from, d[0] * 5, 3, d[2] * 5);
+          t.line(from, end);
+          t.blob(end, f32(2.8), f32(2.2));
+        }
+        t.blob(plus(top, 0, 2, 0), f32(3.8), 4);
+      }
+    },
+    willow(t, v) {
+      const h = v.height, lx = v.lean;
+      const head = v3(lx, h, 0);
+      t.line(v3(0, 0, 0), head, true);
+      roots(t, 4);
+      t.blob(v3(lx, h + 5, 0), 5, 3);
+      for (let i = 0; i < v.branches; i++) {
+        const d = around(f32((i / v.branches) * TAU + t.next(0, 0.5)));
+        const length = t.next(6, 10);
+        const end = v3(lx + d[0] * length, h + t.next(1, 4), d[2] * length);
+        const mid = v3(lx + d[0] * length * 0.5, h + 6, d[2] * length * 0.5);
+        t.line(head, mid);
+        t.line(mid, end);
+        t.blob(plus(mid, 0, 1, 0), 3, f32(1.8));
+        for (let s = 0; s < 6; s++) {
+          const p = between(mid, end, t.next(0.4, 1.15));
+          p[0] = f32(p[0] + t.next(-2, 2));
+          p[2] = f32(p[2] + t.next(-2, 2));
+          const drop = t.next(3, 9);
+          for (let k = 0; k < drop && p[1] - k > 3; k++) t.point(p[0], p[1] - k, p[2]);
+        }
+      }
+    },
+    dead(t, v) {
+      const h = v.height, lx = t.next(-3, 3);
+      t.line(v3(0, 0, 0), v3(lx, h, 0), true);
+      roots(t, 4);
+      for (let i = 0; i < v.branches; i++) {
+        const from = v3(lx * (0.6 + i * 0.1), h * Math.min(1, 0.55 + i * 0.13), 0);
+        const angle = f32(i * 2.4 + t.next(0, 1));
+        deadBranch(t, from, angle, t.next(5, 8), 2);
+      }
+    },
+  };
+
+  class SculptedTreeGenerator {
+    constructor(config) {
+      this.style = STYLES[String(config.style ?? "").toLowerCase()];
+      this.trunk = short(config.trunk);
+      this.tinyTrunk = short(config.tinyTrunk);
+      this.leaves = short(config.crown ?? "");
+      this.tinyLeaves = short(config.tinyCrown ?? "");
+      this.maxReach = Math.max(1, config.reach ?? 8);
+      this.maxFootprint = Math.max(1, config.footprint ?? 2);
+      this.variants = (Array.isArray(config.variants) ? config.variants : []).map((v) => ({
+        height: v.height ?? 10, branches: v.branches ?? 3, trunks: Math.max(1, v.trunks ?? 1), tier: v.tier ?? 0, top: v.top ?? 5,
+        start: v.start ?? 10, spacing: Math.max(1, v.spacing ?? 3), radius: f32(v.radius ?? 9), lean: f32(v.lean ?? 0),
+        spread: f32(v.spread ?? 1), lopsided: f32(v.lopsided ?? 1), thick: v.thick ?? false,
+      }));
+    }
+
+    get ok() { return !!this.style && this.variants.length > 0; }
+
+    plan(rng) {
+      const variant = rng.rangeInt(0, this.variants.length - 1);
+      return { variant, seed: rng.rangeInt(0, 2147483646), footprint: this.maxFootprint, reach: this.maxReach };
+    }
+
+    write(shape, col, ground, row, set) {
+      const t = new Voxels(shape.seed);
+      this.style(t, this.variants[shape.variant]);
+
+      const cells = new Map();
+      for (const [k, leaf] of t.leaf) {
+        const [x, y, z] = k.split(",").map(Number);
+        const key = (x >> 1) + "," + (y >> 1) + "," + (z >> 1);
+        let cell = cells.get(key);
+        if (!cell) cells.set(key, (cell = { slots: Array(8).fill(null), wood: 0, leaf: 0 }));
+        cell.slots[((y & 1) * 2 + (z & 1)) * 2 + (x & 1)] = leaf ? this.tinyLeaves : this.tinyTrunk;
+        if (leaf) cell.leaf++; else cell.wood++;
+      }
+
+      for (const [key, cell] of cells) {
+        const [x, y, z] = key.split(",").map(Number);
+        const buried = () => [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
+          .every(([dx, dy, dz]) => cells.has((x + dx) + "," + (y + dy) + "," + (z + dz)));
+        let id, tiny = null;
+        if (cell.wood >= FULL_WOOD_SLOTS) id = this.trunk;
+        else if (cell.wood > 0) { id = this.tinyTrunk; tiny = cell.slots; }
+        else if (cell.leaf >= FULL_LEAF_SLOTS || buried()) id = this.leaves;
+        else if (cell.leaf > STRAY_LEAF_SLOTS) { id = this.tinyLeaves; tiny = cell.slots; }
+        else continue;
+        set(col + x, ground + 1 + y, row + z, id, 0, 0, "plants", tiny);
+      }
+    }
+  }
+
   // ── TemplateGenerator ───────────────────────────────────────────────────────────────────────────────────────────
 
   /** Quarter turns about the anchor, as TemplateGenerator.Rotate (and WorldQuery.RotateOffset). */
@@ -458,6 +700,10 @@
   function generatorFor(root, templates) {
     const type = short(root?.type);
     if (type === "tree") return new TreeGenerator(root.config ?? {});
+    if (type === "sculpted_tree") {
+      const g = new SculptedTreeGenerator(root.config ?? {});
+      return g.ok ? g : null;
+    }
     if (type === "template") {
       const g = new TemplateGenerator(root.config ?? {}, templates);
       return g.ok ? g : null;
@@ -502,5 +748,5 @@
     return far;
   }
 
-  Aura.structGen = { f32, GenRandom, stableHash, OpenSimplex2Noise, TreeGenerator, TemplateGenerator, parseTemplate, generatorFor, turn, farLeaves, LEAF_REACH, short };
+  Aura.structGen = { f32, GenRandom, stableHash, OpenSimplex2Noise, TreeGenerator, SculptedTreeGenerator, TemplateGenerator, parseTemplate, generatorFor, turn, farLeaves, LEAF_REACH, short };
 })(window.Aura ??= {});

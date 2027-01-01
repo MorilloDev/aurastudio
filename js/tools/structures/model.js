@@ -74,6 +74,8 @@
         doc.blocks.set(k, c.id);
         if (c.dir) doc.dirs.set(k, c.dir);
         if (c.shape) doc.shapes.set(k, c.shape);
+        // Only previews carry these: the pieces of a cell shaped in half blocks, by slot.
+        if (c.tiny) (doc.tiny ??= new Map()).set(k, c.tiny);
       }
       return doc;
     }
